@@ -1,0 +1,15 @@
+# FlowHMR 自身的规则在 FlowHMR/.gitignore 内（含权重、output、body_models）
+# 这里只放仓库根将来会出现的产物
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+
+# Rust / 前端工具链
+target/
+node_modules/
+
+# 产物与日志
+output/
+*.log
