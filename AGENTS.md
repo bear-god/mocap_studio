@@ -14,6 +14,22 @@
 
 <https://github.com/xiaoerofficial021-collab/FlowHMR-Windows>
 
+本地已经克隆过一份代码，位于 /home/beargod/projects/FlowHMR-Windows。可以直接在这里获取相关信息。
+
 这是一个面向 Windows 平台的社区移植/集成实现，上游 README 在「Windows extensions」一节中推荐过它。在 Windows 环境适配、依赖打包、导出链路上它可能已有现成答案。
 
 参考时注意它是**衍生实现**而非上游：其中的改动不能直接当作 FlowHMR 的上游行为，引用前先确认对应的上游代码（`FlowHMR/` 内的快照）是怎么写的。
+
+## Agent skills
+
+### Issue tracker
+
+Issue 与规格以 Markdown 文件形式存放在 `.scratch/<feature-slug>/` 下。见 `docs/agents/issue-tracker.md`。
+
+### Triage labels
+
+五个标准 triage 角色，标签字符串即角色名。见 `docs/agents/triage-labels.md`。
+
+### Domain docs
+
+Single-context：仓库根一个 `GLOSSARY.md` 加 `docs/adr/`。见 `docs/agents/domain.md`。
