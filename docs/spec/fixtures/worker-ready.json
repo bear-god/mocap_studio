@@ -1,0 +1,12 @@
+{
+  "type": "ready",
+  "protocol_version": 1,
+  "cmd_id": "cmd-001",
+  "worker_version": "0.1.0",
+  "engine": {
+    "camera_backend": "pi4",
+    "detector": "yolo26m",
+    "device": "cuda"
+  },
+  "timestamp": "2026-12-05T15:36:47.500Z"
+}

@@ -1,0 +1,37 @@
+{
+  "id": "c4d5e6f7-a8b9-4c0d-9e1f-2a3b4c5d6e7f",
+  "filename": "example.mp4",
+  "video_stem": "example",
+  "status": "queued",
+  "stage": null,
+  "progress": 0,
+  "cancel_requested": false,
+  "error": null,
+  "created_at": "2026-12-05T15:40:00.000Z",
+  "started_at": null,
+  "finished_at": null,
+  "num_frames": null,
+  "fps": 30,
+  "duration_ms": null,
+  "camera_backend": null,
+  "artifacts": {
+    "glb": {"available": false, "size_bytes": null, "sha256": null},
+    "npz": {"available": false, "size_bytes": null, "sha256": null}
+  },
+  "params": {
+    "seed": 0,
+    "cfg_scale": 1.0,
+    "steps": 20,
+    "max_frames": 900,
+    "detector": "yolo26m",
+    "camera": "auto",
+    "person_selection": "auto"
+  },
+  "stages": [
+    {"name": "detection", "status": "pending", "progress": 0, "message": "", "started_at": null, "finished_at": null},
+    {"name": "camera", "status": "pending", "progress": 0, "message": "", "started_at": null, "finished_at": null},
+    {"name": "feature_extract", "status": "pending", "progress": 0, "message": "", "started_at": null, "finished_at": null},
+    {"name": "generation", "status": "pending", "progress": 0, "message": "", "started_at": null, "finished_at": null},
+    {"name": "glb_export", "status": "pending", "progress": 0, "message": "", "started_at": null, "finished_at": null}
+  ]
+}

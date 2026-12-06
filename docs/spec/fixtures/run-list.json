@@ -1,0 +1,73 @@
+{
+  "runs": [
+    {
+      "id": "7c9d2e41-5b3a-4c8d-9e1f-2a3b4c5d6e7f",
+      "filename": "dance.mp4",
+      "video_stem": "dance",
+      "status": "running",
+      "stage": "generation",
+      "progress": 70,
+      "cancel_requested": false,
+      "error": null,
+      "created_at": "2026-12-05T15:38:05.000Z",
+      "started_at": "2026-12-05T15:38:06.100Z",
+      "finished_at": null,
+      "num_frames": null,
+      "fps": 30,
+      "duration_ms": null,
+      "camera_backend": "pi4",
+      "artifacts": {
+        "glb": {"available": false, "size_bytes": null, "sha256": null},
+        "npz": {"available": false, "size_bytes": null, "sha256": null}
+      }
+    },
+    {
+      "id": "3f2b1c9e-8a4d-4f6b-9c0e-1d2a3b4c5d6e",
+      "filename": "example.mp4",
+      "video_stem": "example",
+      "status": "succeeded",
+      "stage": "glb_export",
+      "progress": 100,
+      "cancel_requested": false,
+      "error": null,
+      "created_at": "2026-12-05T15:36:52.120Z",
+      "started_at": "2026-12-05T15:36:53.004Z",
+      "finished_at": "2026-12-05T15:37:38.235Z",
+      "num_frames": 151,
+      "fps": 30,
+      "duration_ms": 45231,
+      "camera_backend": "pi4",
+      "artifacts": {
+        "glb": {"available": true, "size_bytes": 539888, "sha256": "866f715e3db4d18cb371a1af69780bb4bdf2944eb9233ea62bdf2edfb16afea9"},
+        "npz": {"available": true, "size_bytes": 1245600, "sha256": "c412f5c71a36619007a82068ddbd58cf383518950be59bb3e852a517a5921ae6"}
+      }
+    },
+    {
+      "id": "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d",
+      "filename": "broken.mov",
+      "video_stem": "broken",
+      "status": "failed",
+      "stage": "generation",
+      "progress": 70,
+      "cancel_requested": false,
+      "error": {
+        "code": "inference_failed",
+        "message": "RuntimeError: CUDA out of memory"
+      },
+      "created_at": "2026-12-05T15:35:10.000Z",
+      "started_at": "2026-12-05T15:35:11.000Z",
+      "finished_at": "2026-12-05T15:35:33.000Z",
+      "num_frames": null,
+      "fps": 30,
+      "duration_ms": 22000,
+      "camera_backend": "simplevo",
+      "artifacts": {
+        "glb": {"available": false, "size_bytes": null, "sha256": null},
+        "npz": {"available": false, "size_bytes": null, "sha256": null}
+      }
+    }
+  ],
+  "total": 3,
+  "limit": 50,
+  "offset": 0
+}

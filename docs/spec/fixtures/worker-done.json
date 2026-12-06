@@ -1,0 +1,16 @@
+{
+  "type": "done",
+  "protocol_version": 1,
+  "cmd_id": "cmd-002",
+  "run_id": "3f2b1c9e-8a4d-4f6b-9c0e-1d2a3b4c5d6e",
+  "status": "succeeded",
+  "error": null,
+  "num_frames": 151,
+  "fps": 30,
+  "duration_ms": 45231,
+  "artifacts": {
+    "glb": {"file": "motion.glb", "size_bytes": 539888, "sha256": "866f715e3db4d18cb371a1af69780bb4bdf2944eb9233ea62bdf2edfb16afea9"},
+    "npz": {"file": "motion.npz", "size_bytes": 1245600, "sha256": "c412f5c71a36619007a82068ddbd58cf383518950be59bb3e852a517a5921ae6"}
+  },
+  "timestamp": "2026-12-05T15:37:38.235Z"
+}

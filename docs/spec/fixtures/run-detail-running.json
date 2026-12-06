@@ -1,0 +1,37 @@
+{
+  "id": "7c9d2e41-5b3a-4c8d-9e1f-2a3b4c5d6e7f",
+  "filename": "dance.mp4",
+  "video_stem": "dance",
+  "status": "running",
+  "stage": "generation",
+  "progress": 70,
+  "cancel_requested": false,
+  "error": null,
+  "created_at": "2026-12-05T15:38:05.000Z",
+  "started_at": "2026-12-05T15:38:06.100Z",
+  "finished_at": null,
+  "num_frames": null,
+  "fps": 30,
+  "duration_ms": null,
+  "camera_backend": "pi4",
+  "artifacts": {
+    "glb": {"available": false, "size_bytes": null, "sha256": null},
+    "npz": {"available": false, "size_bytes": null, "sha256": null}
+  },
+  "params": {
+    "seed": 0,
+    "cfg_scale": 1.0,
+    "steps": 20,
+    "max_frames": 900,
+    "detector": "yolo26m",
+    "camera": "auto",
+    "person_selection": "auto"
+  },
+  "stages": [
+    {"name": "detection", "status": "completed", "progress": 100, "message": "Bbox done", "started_at": "2026-12-05T15:38:06.200Z", "finished_at": "2026-12-05T15:38:14.300Z"},
+    {"name": "camera", "status": "completed", "progress": 100, "message": "pi4 camera ready", "started_at": "2026-12-05T15:38:14.310Z", "finished_at": "2026-12-05T15:38:18.000Z"},
+    {"name": "feature_extract", "status": "completed", "progress": 100, "message": "SAM done", "started_at": "2026-12-05T15:38:18.010Z", "finished_at": "2026-12-05T15:38:27.500Z"},
+    {"name": "generation", "status": "running", "progress": 50, "message": "ODE sampling done, exporting", "started_at": "2026-12-05T15:38:27.510Z", "finished_at": null},
+    {"name": "glb_export", "status": "pending", "progress": 0, "message": "", "started_at": null, "finished_at": null}
+  ]
+}

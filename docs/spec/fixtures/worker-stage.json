@@ -1,0 +1,10 @@
+{
+  "type": "stage",
+  "protocol_version": 1,
+  "run_id": "3f2b1c9e-8a4d-4f6b-9c0e-1d2a3b4c5d6e",
+  "stage": "generation",
+  "status": "running",
+  "progress": 50,
+  "message": "ODE sampling done, exporting",
+  "timestamp": "2026-12-05T15:37:25.000Z"
+}

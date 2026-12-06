@@ -1,0 +1,10 @@
+{
+  "type": "error",
+  "protocol_version": 1,
+  "cmd_id": "cmd-005",
+  "run_id": null,
+  "code": "engine_load_failed",
+  "message": "Engine load failed: FileNotFoundError: ckpts/flowhmr_latest/flowhmr_latest.ckpt",
+  "fatal": false,
+  "timestamp": "2026-12-05T15:36:40.000Z"
+}

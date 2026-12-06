@@ -1,0 +1,19 @@
+{
+  "status": "degraded",
+  "version": "0.1.0",
+  "uptime_s": 42,
+  "worker": {
+    "state": "starting",
+    "protocol_version": null,
+    "worker_version": null,
+    "camera_backend": null,
+    "detector": "yolo26m",
+    "device": null,
+    "restarts": 1,
+    "last_error": {
+      "code": "engine_load_failed",
+      "message": "Engine load failed: FileNotFoundError: ckpts/flowhmr_latest/flowhmr_latest.ckpt"
+    }
+  },
+  "queue": {"queued": 1, "running": null}
+}
