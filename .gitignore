@@ -4,11 +4,15 @@
 # Python
 .venv/
 __pycache__/
+.pytest_cache/
 *.py[cod]
 
 # Rust / 前端工具链
 target/
 node_modules/
+
+# 推理运行时与权重（由 scripts/provision.py 生成，不入库）
+engine/
 
 # 产物与日志
 output/
