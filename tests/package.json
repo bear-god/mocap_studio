@@ -1,0 +1,8 @@
+{
+  "name": "mocap-studio-glb-tests",
+  "private": true,
+  "description": "Optional Khronos glTF-Validator dependency for tests/test_glb_export.py",
+  "devDependencies": {
+    "gltf-validator": "2.0.0-dev.3.10"
+  }
+}
