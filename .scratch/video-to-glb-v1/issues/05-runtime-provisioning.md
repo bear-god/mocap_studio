@@ -1,7 +1,7 @@
 # 搭建推理运行时（engine/）并冒烟
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 04
 
 ## Question
@@ -31,3 +31,47 @@ Blocked by: 04
 - 依据 [`research/env-provisioning.md`](../research/env-provisioning.md) §2、§8、§9；权重表见 §3。
 - 若只拿到 static 后端也不要阻塞冒烟：记录为已知缺口，默认相机策略按地图 Notes 执行（pi4 → vggt → simplevo → static）。
 - 产出物路径：`scripts/`、`docs/setup.md`、`engine/`（gitignored）、根 `.gitignore`。
+
+## Answer
+
+运行时已在本机建成并冒烟通过。除 Pi4 权重（可选、仍在后台下载）外，全部验收项达成。
+
+### 交付物
+
+- `scripts/provision.py` —— 一键准备 `engine/`，六个步骤（`source` / `submodules` / `pi4-code` / `venv` / `weights` / `pi4-weight`），每步先查状态再动作，可反复执行；`--check` 只报告不写盘。
+- `scripts/fetch_parallel.sh` —— HTTP Range 分块并行下载 + 断点续传 + sha256 校验，用于慢速境外资产（SMPL-H / Pi4）。
+- `scripts/smoke.py` —— M0–M6 逐里程碑冒烟，每步独立子进程、后台采样显存峰值、输出耗时/显存表。
+- `docs/setup.md` —— 布局、步骤、权重渠道与许可、冒烟记录、已知坑、FAQ。
+
+### 实测（2026-12-06，本机 4090）
+
+| 项 | 结果 |
+|---|---|
+| `provision.py` 全流程 | **4.5 分钟**，占盘 **11 GB**（venv 6.2 GB + 运行时 4.5 GB） |
+| venv 安装 | **2.1 s**——`--offline` 全部命中 `~/.cache/uv`（cp311 轮子） |
+| 权重下载 4.83 GB | **254.8 s**，ModelScope 直连 12–16 MB/s，逐文件 sha256 校验 |
+| SMPL-H | 从 `engine/.downloads/smplh/` 复制，sha256 `a60a7e29…` 复核通过 |
+| 子模块 | `sam-3d-body` HEAD `b5c765a0` 与上游 pinned 一致、工作区干净、105 个跟踪文件 |
+| pi4_camera 代码 | 14 文件，`REVISION=32dfbea9` |
+| `FlowHMR/` 快照 | 仍是 0 改动 |
+
+### 冒烟（`scripts/smoke.py`）
+
+| 里程碑 | 耗时 | 峰值显存 |
+|---|---:|---:|
+| M0 torch 2.5.1+cu118 / CUDA / 4090 | 1.5 s | 24 MiB |
+| M1 `check_files()` 权重齐全 | 1.1 s | 21 MiB |
+| M2 SMPL-H 52 关节 | 1.0 s | 21 MiB |
+| M3 SAM3D 加载（bf16） | 15.1 s | 3,973 MiB |
+| M4 YOLO26m 检测 | 3.5 s | 753 MiB |
+| M5 Pi4 相机代码可导入 | 1.0 s | 21 MiB |
+| **M6 端到端 `--static_camera`** | **34.0 s** | **10,125 MiB** |
+
+M6：`=== Done | ok=1 failed=0 ===`，151 帧、2 条轨迹、自动选最长（151 帧）；模型加载 13.7 s + SAM 特征 15.8 s + 生成 18.8 s；产物 `engine/flowhmr/output/example/flowhmr_latest.npz`，`poses (151,52,3)` / `trans (151,3)` / float32，数值有限。
+显存落在研究预估的 9–12 GiB 区间内，24 GB 有余量。
+
+### 未完成 / 已知缺口
+
+1. **Pi4 权重未就位**。HF 线路比研究时更差（64 路并行约 100–180 KB/s，非 429 KB/s），1.86 GB 预计 2–6 小时；下载已在后台跑，`.parts` 支持续传。因此 M7（默认 pi4 相机）未验，v1 暂以 `static` 为可用后端。
+2. **VGGT 未准备**。ModelScope 上 4.58 GB 约 4 分钟可得，但需要额外 `third_party/vggt-omega` 代码与 `--camera_interval 10`（预计 17.2 GiB）。是否把它作为 v1 默认动态相机，留待地图「Not yet specified」决策。
+3. **真实权重暴露了 GLB 导出器的缺陷**（工单 06 遗留）：真实 SMPL-H 单顶点最多 8 个非零影响，导出器按 top-4 裁剪且在丢失 > 1e-3 时拒绝导出；真实模型在顶点 1998 丢失 6.4e-3，导出报 `skin_weights_invalid`。运行时放宽阈值可导出（151 帧 536,568 B），Khronos validator **0 errors / 63 warnings**（`ACCESSOR_JOINTS_USED_ZERO_WEIGHT`），Blender 5.3 回读 **PASS**（52 骨骼 / 6890 顶点 / 52 顶点组 / `motion` 5.0 s）。已登记为工单 12。

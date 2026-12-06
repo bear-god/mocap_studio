@@ -98,3 +98,8 @@ blender -b --factory-startup --python-exit-code 1 -P worker/glb/validate_glb_ble
    `engine/flowhmr/.../model.npz`；
 2. 先用真实 model 打印 `(weights > 0).sum(axis=1).max()` 确认 ≤4 影响（研究文档 §5.2 的待办）；
 3. 用 `tests/lbs_reference.py` 对同一 npz 生成参考，再跑上面的 Blender 命令做逐帧比对与目视验收（朝向 +Z、贴地、体型）。
+
+## Follow-up（2026-12-06，工单 05 冒烟时）
+
+真实 `model.npz` 到位后联调发现两处只在真实权重下出现的问题：单顶点最多 8 个非零影响导致 top-4 裁剪超阈值被拒（顶点 1998 丢 6.4e-3），以及零权重 padding 槽位产生 63 条 `ACCESSOR_JOINTS_USED_ZERO_WEIGHT` 警告。
+本单的 0/0 验证是用合成体模做的，结论对真实数据不成立。已登记为工单 [`12-glb-real-model-compat.md`](12-glb-real-model-compat.md)。
