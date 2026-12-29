@@ -16,4 +16,5 @@ engine/
 
 # 产物与日志
 output/
+tmp/
 *.log
