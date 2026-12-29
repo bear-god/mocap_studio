@@ -20,7 +20,7 @@
 | `worker-error.json` | §6.8 | `error` 事件（`engine_load_failed`） |
 | `worker-session.jsonl` | §6 | 一条完整会话：`load → ready → run → 5 stages → done → ping → pong → shutdown` |
 
-`worker-session.jsonl` 可以直接当作 fake worker 的脚本（工单 09）或协议解析测试的输入（工单 08）；它里面的 `stage` / `done` 事件与上面的独立 fixture 一致。
+`worker-session.jsonl` 可直接作为 fake worker 的脚本（工单 09）或协议解析测试的输入（工单 08）；它里面的 `stage` / `done` 事件与上面的独立 fixture 一致。
 
 ## 交叉一致性
 
@@ -40,4 +40,4 @@ python3 docs/spec/fixtures/validate.py
 
 ## 修改规则
 
-改契约 → 同时改 fixtures → 跑 `validate.py` → 在相关工单 Answer 里注明。不要只改一边。
+修改契约时必须同步修改 fixtures、运行 `validate.py`，并在相关工单 Answer 中注明。

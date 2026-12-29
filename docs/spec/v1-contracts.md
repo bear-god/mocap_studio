@@ -1,8 +1,8 @@
 # mocap_studio v1 接口契约
 
 > 状态：**frozen**（`protocol_version = 1`）
-> 适用工单：[06 GLB 导出器](../../.scratch/video-to-glb-v1/issues/06-glb-exporter.md)、[08 Python worker](../../.scratch/video-to-glb-v1/issues/08-python-worker.md)、[09 Rust 外壳](../../.scratch/video-to-glb-v1/issues/09-rust-shell.md)、[10 React 前端](../../.scratch/video-to-glb-v1/issues/10-react-frontend.md)、[11 端到端验收](../../.scratch/video-to-glb-v1/issues/11-acceptance.md)
-> 上游依据：[`research/glb-export.md`](../../.scratch/video-to-glb-v1/research/glb-export.md) §1.3、§3.7、§3.9；[`map.md`](../../.scratch/video-to-glb-v1/map.md)
+> 适用方：GLB 导出器（`worker/glb/`）、Python Worker、Rust 外壳、React 前端
+> 上游依据：`FlowHMR/flowhmr/pipeline/v2m_inference.py`、`FlowHMR/flowhmr/core/export/fbx_utils.py`
 > 机器可读样例：[`fixtures/`](fixtures/README.md)；校验命令：`python3 docs/spec/fixtures/validate.py`
 
 本文是 Rust 外壳、Python worker、React 前端三方唯一的接口事实来源。三者对同一行为的理解发生冲突时，以本文为准；修改本文必须同时更新 [`fixtures/`](fixtures/README.md) 并跑通校验脚本。本文不引入 v1 范围外的能力（见 [§12](#12-范围外能力v1-不实现)）。
@@ -33,8 +33,8 @@
 ### 1.1 规范用语
 
 - **必须 / 不得**：契约要求，实现与测试按此断言。
-- **应当**：默认实现，偏离时需在对应工单 Answer 中说明。
-- **可以**：不约束。
+- **默认**：契约给出的默认实现，偏离时需在对应工单 Answer 中说明。
+- **可选**：不约束。
 - JSON 字段名一律 `snake_case`；时间、枚举、状态字符串区分大小写，不得改写。
 - 所有 JSON 文本为 UTF-8，数值不得出现 `NaN` / `Infinity`（`json.dumps(..., allow_nan=False)`）。
 
@@ -155,7 +155,7 @@ video_stem = re.sub(r"[^A-Za-z0-9._-]+", "_", stem).strip("._-")[:80] or "video"
 
 - 恰好两个字段：`code`（稳定、机器可读、`snake_case`）、`message`（英文、单行、≤500 字符，供日志与排障）。
 - `message` 不面向最终用户；前端按 `code` 映射简体中文文案（§3.6）。
-- 空响应体、HTML 错误页、纯文本错误都视为违约（前端会显示“服务内部错误”兜底）。
+- 空响应体、HTML 错误页、纯文本错误都视为违约；前端按“服务内部错误”显示。
 
 ### 3.3 数据结构
 
@@ -328,7 +328,7 @@ Cache-Control: no-store
 
 - 文件流式输出 `output/runs/<id>/motion.glb`。
 - 错误：`404 not_found`（Run 不存在）；`409 artifact_not_ready`（未成功）；`500 artifact_missing`（状态成功但文件缺失或 sha256 不符——属于不一致，前端提示重新转换）。
-- v1 不支持 `Range` 与条件请求；服务端可以返回完整 `200`（客户端不得依赖 206）。
+- v1 不支持 `Range` 与条件请求；服务端默认返回完整 `200`（客户端不得依赖 206）。
 
 #### 3.4.7 `GET /api/runs/{id}/artifact/npz`
 
@@ -440,7 +440,7 @@ Worker 通过 `done.error.code` 上报，Shell 原样存入 `runs.error_code`；
 | 删除历史 | `DELETE /api/runs/{id}` | 仅终态；`409` 时提示先取消 |
 | three.js 预览 | `GET /api/runs/{id}/preview` | `GLTFLoader` + `AnimationMixer` |
 | 下载 GLB | `GET /api/runs/{id}/artifact/glb` | `<a download>` 或 `location.href` |
-| （可选）下载 NPZ | `GET /api/runs/{id}/artifact/npz` | v1 UI 可以不暴露 |
+| （可选）下载 NPZ | `GET /api/runs/{id}/artifact/npz` | v1 UI 默认不暴露 |
 
 每个端点的每一种错误码（§3.5、§3.6）都有对应中文文案；没有专属文案的未知 `code` 一律落到 `服务内部错误，请查看日志`。这张表就是“每个前端动作都能映射到端点、每个端点错误都能显示”的自检。
 
@@ -502,7 +502,7 @@ Worker 通过 `done.error.code` 上报，Shell 原样存入 `runs.error_code`；
 ### 4.5 超长视频
 
 - 上传不因时长拒绝；Worker 通过 `max_frames=900` 截断轨道，`num_frames` 记录实际使用帧数。
-- 前端可以对 `>30 s` 的输入做提示（可选），但不得因此阻止上传；服务端不返回错误。
+- 前端可选对 `>30 s` 的输入做提示，但不得因此阻止上传；服务端不返回错误。
 - 理由：上游 `_limit_track_frames` 已是截断语义，拒绝需要额外 ffprobe 链路且与“固定参数”冲突。
 
 ### 4.6 服务重启恢复
@@ -641,7 +641,7 @@ running ── shutdown ──▶ 先取消并 done(cancelled)，再退出
 4. 只有收到 `done` 才回到 `ready`；`done` 之后不得再为该 `run_id` 发 `stage`。
 5. `shutdown` 在运行中执行时：先按取消处理（必要时发 `done{cancelled}`），再退出 0；不得直接丢弃活动 Run 而不发 `done`。
 6. Worker 崩溃（未发 `done` 就退出）由 Shell 处理（§4.4）。
-7. `pong`（以及命令级的 `error`）可以穿插在任何两个事件之间；Shell 不得假设 `stage` 与 `done` 之间没有其他消息。
+7. `pong`（以及命令级的 `error`）允许穿插在任何两个事件之间；Shell 不得假设 `stage` 与 `done` 之间没有其他消息。
 
 ### 6.5 事件封套与 `ready` / `pong`
 
@@ -691,7 +691,7 @@ running ── shutdown ──▶ 先取消并 done(cancelled)，再退出
 
 - `stage` ∈ §5.1 的 5 个值；`status` ∈ `running | completed`。
 - 每个 Stage 的第一次事件必须是 `status:"running"`、`progress` 从 `0` 开始；最后一次必须是 `status:"completed"`、`progress=100`。
-- 同一 Stage 的 `progress` 单调不减；中间可以跳变（例如 0 → 60 → 100）。
+- 同一 Stage 的 `progress` 单调不减；中间允许跳变（例如 0 → 60 → 100）。
 - Stage 必须按 §5.1 顺序串行：下一个 Stage 的第一次事件必须晚于上一个 Stage 的 `completed`。v1 禁止并行 Stage。
 - `glb_export` 由 Worker 在 `generation` 完成后立即合成，通常只有 `running@0` 与 `completed@100` 两条事件。
 - 上游的 `preprocess` / `sam_extract` 事件必须被吞掉，不得转发。
@@ -1074,7 +1074,7 @@ UPDATE runs
 
 ## 9. GLB 契约
 
-本节与 [`research/glb-export.md`](../../.scratch/video-to-glb-v1/research/glb-export.md) §1.3 一致；研究文档给出实现细节与实测数字，本节给出可测试的硬约束。
+本节给出 GLB 交付的硬约束；导出器实现细节与实测数字见 [`worker/glb/README.md`](../../worker/glb/README.md)。
 
 ### 9.1 文件与命名
 
@@ -1143,11 +1143,14 @@ print('ok', len(b))
 "
 
 # Khronos validator（npm 已可用）
-(cd .scratch/video-to-glb-v1/research/probe && npm install --no-save gltf-validator)
-node .scratch/video-to-glb-v1/research/probe/validate.cjs output/runs/<id>/motion.glb   # 期望 0 error / 0 warning
+(cd tests && npm install)
+node tests/validate_glb.cjs output/runs/<id>/motion.glb   # 期望 0 errors / 0 warnings
 
-# Blender 5.3 逐帧蒙皮误差 < 1e-5 m
-blender -b --factory-startup -P .scratch/video-to-glb-v1/research/probe/check_glb_blender.py
+# Blender 5.3 逐帧蒙皮误差 < 1e-5 m（合成样例）
+python tests/make_blender_fixture.py output/glb_check
+blender -b --factory-startup --python-exit-code 1 \
+    -P worker/glb/validate_glb_blender.py -- \
+    output/glb_check/synthetic.glb --reference output/glb_check/reference.npz
 ```
 
 ---
@@ -1172,7 +1175,7 @@ blender -b --factory-startup -P .scratch/video-to-glb-v1/research/probe/check_gl
 
 ### 10.2 下载
 
-`GET /api/runs/{id}/artifact/npz`，Filename `{video_stem}_flowhmr.npz`，MIME `application/octet-stream`。v1 前端可以不展示该入口。
+`GET /api/runs/{id}/artifact/npz`，Filename `{video_stem}_flowhmr.npz`，MIME `application/octet-stream`。v1 前端默认不展示该入口。
 
 ---
 
@@ -1274,7 +1277,7 @@ python3 docs/spec/fixtures/validate.py
 
 - 上游阶段与进度回调：`FlowHMR/flowhmr/pipeline/v2m_inference.py`（`StageName`、`process_video`、`save_fbx`）
 - 上游网页 demo 的阶段/取消/恢复语义：`FlowHMR/tools/web/server.py`（`STAGES`、`run_job`、重启恢复）
-- GLB 导出路线与验证：`.scratch/video-to-glb-v1/research/glb-export.md`
-- 运行时与权重：`.scratch/video-to-glb-v1/research/env-provisioning.md`
-- 术语：`GLOSSARY.md`
-- 架构决策：`docs/adr/0001-rust-shell-python-worker.md`、`docs/adr/0002-pure-python-glb-export.md`
+- GLB 导出路线与验证：[`worker/glb/README.md`](../../worker/glb/README.md)
+- 运行时与权重：[`docs/setup.md`](../setup.md)
+- 术语：[`GLOSSARY.md`](../../GLOSSARY.md)
+- 架构决策：[`docs/adr/README.md`](../adr/README.md)

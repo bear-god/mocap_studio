@@ -1,11 +1,11 @@
-# worker/glb — SMPL-H npz → skinned, animated GLB
+# worker/glb — SMPL-H npz 转蒙皮动画 GLB
 
 纯 Python（仅 `numpy` + 标准库）导出器：读 FlowHMR 写出的 `motion.npz` 和
 SMPL-H `model.npz`，手写 glTF 2.0 / GLB 容器。不依赖 torch、Blender、Node、glTF 库，
-推理 worker 可以在同一进程里直接调用。
+推理 worker 允许在同一进程里直接调用。
 
-设计依据：`.scratch/video-to-glb-v1/research/glb-export.md`（§1.3 契约、§3 数据流、§5 坑），
-决策记录：`docs/adr/0002-pure-python-glb-export.md`。
+契约：[`docs/spec/v1-contracts.md` §9](../../docs/spec/v1-contracts.md#9-glb-契约)；
+决策记录：[`docs/adr/0002-pure-python-glb-export.md`](../../docs/adr/0002-pure-python-glb-export.md)。
 
 ## 产物契约
 
@@ -56,7 +56,7 @@ animation / node_prefix / inplace`（`export_npz_to_glb` 额外带 `npz/model/ou
 
 | code | 含义 |
 |---|---|
-| `body_model_missing` | `model.npz` 不存在（需接受 MANO 许可并放置，见 `docs/setup.md`） |
+| `body_model_missing` | `model.npz` 不存在（需接受 MANO 许可并放置，见 [`docs/setup.md`](../../docs/setup.md)） |
 | `body_model_invalid` | 数组缺失/形状错/NaN/权重行和≠1/拓扑非法 |
 | `unsupported_joint_count` | 不是 SMPL-H 52 关节（例如 SMPL-X 55） |
 | `motion_invalid` | npz 缺键、`poses/trans` 形状不符、`num_frames` 不一致、NaN/Inf |
@@ -114,4 +114,4 @@ Blender 5.3 无头回读 PASS（52 骨骼 / 6890 顶点 / 52 顶点组 / `motion
 - 无 UV/贴图/材质动画；脚部不自动贴地（与 FlowHMR 网页 viewer 语义一致）。
 - 保留 root motion；`--inplace` 冻结 XZ、保留 Y。
 - GLB 内嵌 SMPL-H 网格与 skinning weights，属非商业模型数据；v1 仅本机自用，
-  对外分发前必须做许可评审（见研究文档 §5.10）。
+  对外分发前必须做许可评审（见 [`docs/setup.md` §许可](../../docs/setup.md#许可)）。
