@@ -24,7 +24,7 @@
 
 ### Issue tracker
 
-Issue 与规格以 Markdown 文件形式存放在 `.scratch/<feature-slug>/` 下。见 `docs/agents/issue-tracker.md`。
+Issue 与规格以 GitHub Issues 存放（使用 `gh` CLI）；历史 `.scratch/` 仅作只读参考。见 `docs/agents/issue-tracker.md`。
 
 ### Triage labels
 
