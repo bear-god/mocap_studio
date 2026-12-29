@@ -1,7 +1,7 @@
 # 修复 GLB 导出器对真实 SMPL-H 权重的兼容性
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: （无；真实权重已由工单 05 提供）
 
 ## Question
@@ -47,3 +47,38 @@ RESULT: PASS    # 52 bones / 6890 verts / 52 vertex groups / action 'motion' / 0
 - 根因不是模型有问题：SMPL-H 的 52 关节版本在手部区域本来就可能超过 4 个影响；合成体模恰好每顶点 ≤4，所以工单 06 的测试没暴露它。
 - top-4 + 重归一化是 Blender / 三方导出器的常规做法，0.64% 丢失在视觉上可忽略；top-8 更忠实，但要多写一组 attribute 并确认下游导入器都支持。
 - 相关代码：`worker/glb/smplh_glb.py` 的 `skin_influences()`（`DROPPED_WEIGHT_TOLERANCE`、`MAX_INFLUENCES`）与 `JOINTS_0` 的 padding 逻辑。
+
+## Answer
+
+选择 **top-4 + 重归一化**（不启用 top-8），记录在
+[`docs/adr/0003-glb-skinning-top4.md`](../../../docs/adr/0003-glb-skinning-top4.md)。
+
+- 真实 SMPL-H 权重单顶点最多 8 个非零影响（6890 顶点中 845 个 >4），top-4 裁剪最大丢弃
+  `6.407e-3`（顶点 1998，0.64%），24 个顶点丢弃 >1e-3；相对完整权重的最大顶点差实测
+  `4.24e-4 m`（平均约 4e-6 m），视觉不可辨。
+- 实现：`DROPPED_WEIGHT_TOLERANCE` 由 `1e-3` 调到 `1e-2`；`skin_influences()` 保持 top-4
+  重归一化，并把 `WEIGHTS_0 == 0` 的 padding 槽位 `JOINTS_0` 置 0。
+- 同步文档：`docs/adr/0003-glb-skinning-top4.md`、`docs/spec/v1-contracts.md`（错误表与 §9.4）、
+  `worker/glb/README.md`；新增真实模型回归测试与 8 影响/6.4e-3 裁剪、padding 槽位测试。
+
+验证（2026-12-29，真实权重 `engine/flowhmr/assets/body_models/smplh/neutral/model.npz`）：
+
+```bash
+.venv/bin/python -m worker.glb.npz_to_glb \
+  --npz engine/flowhmr/output/example/flowhmr_latest.npz \
+  --model engine/flowhmr/assets/body_models/smplh/neutral/model.npz \
+  --out /tmp/example_flowhmr.glb
+# exit 0：151 帧 / 6890 顶点 / 52 关节 / 536,568 B / max_influences=8 / dropped_weight_mass=6.407e-3
+
+node tests/validate_glb.cjs /tmp/example_flowhmr.glb
+# {"errors":0,"warnings":0,"infos":0,"hints":0}
+
+blender -b --factory-startup --python-exit-code 1 \
+  -P worker/glb/validate_glb_blender.py -- \
+  /tmp/example_flowhmr.glb --reference /tmp/example_flowhmr_ref.npz
+# RESULT: PASS（52 骨骼 / 6890 顶点 / 52 顶点组 / action motion / 0..150，5.000 s @30fps）
+# 用裁剪后权重生成 reference：3 帧最大误差 7.38e-7 m（阈值 1e-5 m）
+
+.venv/bin/python -m pytest tests/ -q
+# 39 passed
+```

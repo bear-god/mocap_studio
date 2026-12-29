@@ -1,7 +1,8 @@
 """Tests for the pure-Python SMPL-H -> GLB exporter (ticket 06).
 
 Everything here runs on a synthetic body model with the real SMPL-H shapes, so
-the suite needs no GPU, no torch and no MANO-licensed ``model.npz``:
+the suite needs no GPU, no torch and no MANO-licensed ``model.npz`` (one optional
+real-model regression skips itself when ``engine/.../model.npz`` is absent):
 
 - structure: GLB container, 52-joint skin, 6890/13776 mesh, one ``motion`` clip;
 - geometry: rest positions/normals/indices/weights/IBMs decoded from the file;
@@ -35,11 +36,13 @@ from worker.glb import (
     load_body_model,
     validated_body_model,
 )
-from worker.glb.smplh_glb import JOINT_NAMES
+from worker.glb.smplh_glb import DROPPED_WEIGHT_TOLERANCE, JOINT_NAMES
 
 ROOT = Path(__file__).resolve().parents[1]
 DEMO_NPZ = (ROOT / "FlowHMR" / "data" / "rendering_data" / "examples"
             / "motions" / "flowhmr_demo.npz")
+REAL_MODEL = (ROOT / "engine" / "flowhmr" / "assets" / "body_models" / "smplh"
+              / "neutral" / "model.npz")
 VALIDATOR = Path(__file__).resolve().parent / "validate_glb.cjs"
 
 
@@ -313,6 +316,43 @@ def test_excessive_weight_loss_is_rejected(model_arrays, motion):
     assert "drop" in str(info.value)
 
 
+def test_eight_influences_with_real_model_loss_bound_are_accepted(model_arrays, motion):
+    """Real SMPL-H has up to 8 influences and drops 6.407e-3 mass at vertex 1998."""
+    weights = np.zeros_like(model_arrays["weights"])
+    main = np.array([0.55, 0.30, 0.10, 0.0436])
+    extra = 0.0064 / 4.0
+    for vertex in range(len(weights)):
+        weights[vertex, :4] = main
+        weights[vertex, 4:8] = extra
+    arrays = dict(model_arrays, weights=weights)
+    assert 6.4e-3 > 1e-3
+    assert DROPPED_WEIGHT_TOLERANCE == 1e-2
+    blob, stats = build_glb(validated_body_model(arrays, source="real-like"), motion)
+    assert stats["max_influences"] == 8
+    assert stats["dropped_weight_mass"] == pytest.approx(0.0064, abs=1e-9)
+    document, binary = glb_reader.parse_glb(blob)
+    primitive = _primitive(document)
+    values = _accessor(document, binary, primitive["attributes"]["WEIGHTS_0"])
+    assert np.allclose(values.sum(axis=1), 1.0, atol=1e-6)
+    assert ((values > 0).sum(axis=1) <= 4).all()
+
+
+def test_zero_weight_padding_slots_use_joint_zero(model_arrays, motion):
+    weights = np.zeros_like(model_arrays["weights"])
+    weights[:, 1] = 0.75
+    weights[:, 30] = 0.25
+    arrays = dict(model_arrays, weights=weights)
+    blob, _ = build_glb(validated_body_model(arrays, source="two"), motion)
+    document, binary = glb_reader.parse_glb(blob)
+    primitive = _primitive(document)
+    joints = _accessor(document, binary, primitive["attributes"]["JOINTS_0"]).astype(np.int64)
+    values = _accessor(document, binary, primitive["attributes"]["WEIGHTS_0"]).astype(np.float64)
+    zero = values == 0.0
+    assert zero.any()
+    assert np.all(joints[zero] == 0)
+    assert set(np.unique(joints[~zero])) == {1, 30}
+
+
 # ---------------------------------------------------------------- error handling
 def test_missing_body_model_has_stable_code(tmp_path):
     with pytest.raises(BodyModelMissingError) as info:
@@ -457,6 +497,27 @@ def test_export_of_repo_demo_motion():
         error = float(np.abs(glb_reader.skinned_vertices(document, binary, frame)
                              - reference[frame]).max())
         assert error < 1e-6, f"demo frame {frame}: {error:.3e} m"
+
+
+@pytest.mark.skipif(not REAL_MODEL.is_file(),
+                    reason="real SMPL-H body model not provisioned under engine/")
+def test_real_smplh_model_weights_export_cleanly():
+    """Real-weight regression (ticket 12): 8 influences, bounded trim, zero padding."""
+    if not DEMO_NPZ.is_file():
+        pytest.skip("vendored demo motion npz not present")
+    model = load_body_model(REAL_MODEL)
+    demo = dict(np.load(DEMO_NPZ, allow_pickle=True))
+    blob, stats = build_glb(model, demo)
+    assert stats["vertices"] == 6890
+    assert stats["max_influences"] <= 8
+    assert 0.0 < stats["dropped_weight_mass"] <= DROPPED_WEIGHT_TOLERANCE
+    document, binary = glb_reader.parse_glb(blob)
+    primitive = _primitive(document)
+    joints = _accessor(document, binary, primitive["attributes"]["JOINTS_0"]).astype(np.int64)
+    values = _accessor(document, binary, primitive["attributes"]["WEIGHTS_0"]).astype(np.float64)
+    assert np.allclose(values.sum(axis=1), 1.0, atol=1e-6)
+    assert ((values > 0).sum(axis=1) <= 4).all()
+    assert np.all(joints[values == 0.0] == 0)
 
 
 # --------------------------------------------------------- optional validator

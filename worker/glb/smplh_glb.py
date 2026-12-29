@@ -9,6 +9,8 @@ Contract (research note ``.scratch/video-to-glb-v1/research/glb-export.md`` §1.
 
 - one skinned mesh: 6890 rest vertices, 13776 triangles, smooth normals;
 - one skin with 52 joints named ``Pelvis`` … ``R_Thumb3`` (SMPL-H semantic names);
+- four skin influences per vertex (``JOINTS_0``/``WEIGHTS_0``), renormalised after
+  trimming, with zero-weight padding slots using joint id 0 (ADR 0003);
 - one animation named ``motion`` (overridable) at 30 fps: per-joint rotation
   quaternions plus a root (Pelvis) translation track;
 - metres, Y-up, no additional rotation (FlowHMR bakes the 180° Y flip into the
@@ -38,12 +40,14 @@ LOG = logging.getLogger(__name__)
 
 #: The v1 exporter only supports the SMPL-H topology (22 body + 30 hand joints).
 JOINT_COUNT = 52
-#: ``JOINTS_0``/``WEIGHTS_0`` carry four influences per vertex.
+#: ``JOINTS_0``/``WEIGHTS_0`` carry four influences per vertex; see ADR 0003.
 MAX_INFLUENCES = 4
 DEFAULT_ANIMATION_NAME = "motion"
 DEFAULT_NODE_PREFIX = "SMPL_H"
 #: Weight mass lost by the top-4 trim above this value is an error, not a warning.
-DROPPED_WEIGHT_TOLERANCE = 1e-3
+#: Real SMPL-H weights have up to 8 influences and drop at most 6.407e-3 (vertex
+#: 1998), so 1e-2 keeps the trimming bound explicit while accepting the model.
+DROPPED_WEIGHT_TOLERANCE = 1e-2
 #: Tolerance for ``sum(weights, axis=1) == 1`` in the body model.
 WEIGHT_SUM_TOLERANCE = 1e-4
 GLB_MAGIC = b"glTF"
@@ -541,7 +545,13 @@ def vertex_normals(vertices: np.ndarray, faces: np.ndarray) -> np.ndarray:
 
 def skin_influences(weights: np.ndarray, *,
                     max_influences: int = MAX_INFLUENCES) -> tuple[np.ndarray, np.ndarray, dict]:
-    """``(V, J)`` weights -> top-``max_influences`` joint ids, normalised weights, stats."""
+    """``(V, J)`` weights -> top-``max_influences`` joint ids, normalised weights, stats.
+
+    Weights beyond ``max_influences`` are dropped and the kept weights are
+    renormalised; losing more than :data:`DROPPED_WEIGHT_TOLERANCE` is an error.
+    Padding slots (zero weight after the trim/float32 cast) use joint id ``0`` so
+    the Khronos validator does not emit ``ACCESSOR_JOINTS_USED_ZERO_WEIGHT``.
+    """
     weight = np.clip(np.asarray(weights, dtype=np.float64), 0.0, None)
     if weight.ndim != 2:
         raise SkinWeightsError(f"weights must be 2-D, got shape {weight.shape}")
@@ -570,6 +580,7 @@ def skin_influences(weights: np.ndarray, *,
             f"joint index {int(order.max())} does not fit JOINTS_0 as UNSIGNED_BYTE")
     joints = order.astype(np.uint8)
     normalised = (carried / kept_sums[:, None]).astype(np.float32)
+    joints[normalised == 0.0] = 0
     return joints, normalised, {"max_influences_per_vertex": observed,
                                 "dropped_weight_mass": max_dropped}
 

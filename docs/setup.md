@@ -121,7 +121,7 @@ M6 输出目录里还有 `example_30fps.mp4`、`example_bbox.npz`、`example_sta
 4. **`pytorch-lightning` 会把 torch 换成 CPU 版**。`provision.py` 用 constraints 钉住 `torch==2.5.1+cu118` / `numpy<2`，M0 会验证 `cuda True`。
 5. **Pi4 的代码与权重是两条独立通道**：代码走 `api.github.com`（`setup_pi4_camera.py`），权重走 HF。只有两者都到位 `--camera pi4` 才可用。
 6. **`--camera vggt` 在 24 GB 上必须 `--camera_interval 10+`**（上游 A100 实测 interval=1 峰值 31.69 GiB）。
-7. **真实 SMPL-H 的蒙皮权重单个顶点最多 8 个非零影响**，而 GLB 导出器目前按 top-4 裁剪、并在丢失质量 > 1e-3 时拒绝导出 —— 真实模型在顶点 1998 丢失 6.4e-3，所以现在用真实权重导出会直接报 `skin_weights_invalid`。这是工单 06 的遗留问题（当初只用合成体模测过），已登记为工单 12；绕过验证时可在运行时把 `DROPPED_WEIGHT_TOLERANCE` 临时调大，产物能过 Blender 回读，但会带 63 条 validator 警告。
+7. **真实 SMPL-H 的蒙皮权重单个顶点最多 8 个非零影响**。GLB 导出器保留 top-4 重归一化，丢弃质量上限 `1e-2`（真实模型在顶点 1998 最大丢弃 6.407e-3），零权重 padding 槽位关节号写 0；真实权重导出已通过 validator 0 errors / 0 warnings 与 Blender 回读（见 `docs/adr/0003-glb-skinning-top4.md`）。
 
 ## 常见问题
 

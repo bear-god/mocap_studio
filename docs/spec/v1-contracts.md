@@ -421,7 +421,7 @@ Worker 通过 `done.error.code` 上报，Shell 原样存入 `runs.error_code`；
 | `unsupported_joint_count` | 关节数不是 52 | 只支持 SMPL-H 52 关节动作 |
 | `motion_invalid` | npz 缺键、形状不符或含 NaN | 动作数据不合法，请重试 |
 | `motion_missing` | 找不到 npz（推理未产出或导出前丢失） | 动作数据缺失，请重试 |
-| `skin_weights_invalid` | top-4 裁剪损失 > 1e-3 或存在零权重顶点 | 蒙皮权重异常，请检查模型文件 |
+| `skin_weights_invalid` | top-4 裁剪损失 > 1e-2 或存在零权重顶点 | 蒙皮权重异常，请检查模型文件 |
 | `write_failed` | 产物目录不可写 / 原子写失败 | 产物写入失败，请检查磁盘空间 |
 | `glb_export_failed` | 其他未分类的导出异常 | GLB 导出失败，请重试 |
 | `internal_error` | Worker 内部未分类错误 | 服务内部错误，请查看日志 |
@@ -1092,7 +1092,7 @@ UPDATE runs
 | 关节 | 恰好 52 个 joint 节点，SMPL-H kintree 顺序；名字取 `FlowHMR/flowhmr/core/export/fbx_utils.py:27` 的语义名（`Pelvis`、`L_Hip`、…） |
 | skin | 恰好 1 个；`joints` 52 项；`skeleton` 指向 `Pelvis`；`inverseBindMatrices` 为 52 个 `MAT4` |
 | 网格 | 1 个 mesh、1 个 primitive、`mode=4`；6890 顶点 / 13776 三角面（SMPL-H neutral） |
-| 顶点属性 | `POSITION`(VEC3 float32, 带 min/max)、`NORMAL`(VEC3 float32)、`JOINTS_0`(VEC4 ubyte)、`WEIGHTS_0`(VEC4 float32, 归一化)；无 `TEXCOORD`/`COLOR`/morph |
+| 顶点属性 | `POSITION`(VEC3 float32, 带 min/max)、`NORMAL`(VEC3 float32)、`JOINTS_0`(VEC4 ubyte)、`WEIGHTS_0`(VEC4 float32, 归一化，每顶点 top-4 重归一化，零权重槽位关节号=0)；无 `TEXCOORD`/`COLOR`/morph |
 | 索引 | `SCALAR` uint16（6890 顶点时）；`target=34963` |
 | 材质 | 1 个 `pbrMetallicRoughness`：`baseColorFactor≈[0.78,0.72,0.66,1.0]`、`metallicFactor=0`、`roughnessFactor=0.85`、`doubleSided=true`；无贴图 |
 | 动画 | 恰好 1 个 `animation`，`name="motion"`；53 条 channel = 52 条 `rotation` + 1 条 `Pelvis.translation`；`interpolation="LINEAR"`；所有帧都有关键帧 |
@@ -1120,7 +1120,7 @@ UPDATE runs
 | npz 不存在 | `motion_missing` |
 | body model 不存在 | `body_model_missing` |
 | body model 不可解码 / 数组形状错 / 权重行和非法 | `body_model_invalid` |
-| top-4 权重裁剪损失 > 1e-3 或存在零权重顶点 | `skin_weights_invalid` |
+| top-4 权重裁剪损失 > 1e-2 或存在零权重顶点 | `skin_weights_invalid` |
 | 输出目录不可写 / 原子写失败 | `write_failed` |
 | 输出 > 4 GiB 或其他未分类异常 | `glb_export_failed`（4 GiB 在 v1 不会发生，保留检查） |
 

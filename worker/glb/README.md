@@ -13,7 +13,7 @@ SMPL-H `model.npz`，手写 glTF 2.0 / GLB 容器。不依赖 torch、Blender、
 |---|---|
 | 文件 | GLB（glTF 2.0，单 buffer，无外部资源） |
 | 网格 | 6890 顶点 / 13776 三角面，rest pose = SMPL-H T-pose + `betas` 体型 |
-| 属性 | `POSITION`、`NORMAL`（面积加权平滑法线）、`JOINTS_0`（ubyte×4）、`WEIGHTS_0`（float×4） |
+| 属性 | `POSITION`、`NORMAL`（面积加权平滑法线）、`JOINTS_0`（ubyte×4）、`WEIGHTS_0`（float×4）；top-4 重归一化，零权重 padding 槽位关节号为 0 |
 | 骨架 | 1 个 skin，52 关节，节点名 `Pelvis` / `L_Hip` / … / `R_Thumb3`（`fbx_utils.SMPLH_JOINT2NUM`） |
 | 动画 | 1 条，默认名 `motion`；52 条 rotation + 1 条 Pelvis translation，`LINEAR`，t ∈ [0, (T−1)/30] |
 | 空间 | 米、Y-up、角色正面 ≈ +Z；**不做任何额外旋转**（FlowHMR 已把 180° Y 烘焙进 npz） |
@@ -61,7 +61,7 @@ animation / node_prefix / inplace`（`export_npz_to_glb` 额外带 `npz/model/ou
 | `unsupported_joint_count` | 不是 SMPL-H 52 关节（例如 SMPL-X 55） |
 | `motion_invalid` | npz 缺键、`poses/trans` 形状不符、`num_frames` 不一致、NaN/Inf |
 | `motion_missing` | `motion.npz` 不存在 |
-| `skin_weights_invalid` | top-4 裁剪损失 > 1e-3，或存在零权重顶点 |
+| `skin_weights_invalid` | top-4 裁剪损失 > 1e-2（1%），或存在零权重顶点 |
 | `write_failed` | 输出目录不存在或写入失败（原子写失败会清理临时文件） |
 
 ## CLI
@@ -100,13 +100,17 @@ blender -b --factory-startup --python-exit-code 1 \
 .venv/bin/python tests/bench_glb.py
 ```
 
-真实权重到位（工单 05）后，用同一条 Blender 命令直接验收真实片段：
-`npz_to_glb` 导出 → `tests/lbs_reference.py` 生成同源 reference → Blender 比对。
+真实权重到位（工单 05）后的实测：`npz_to_glb` 导出成功（151 帧 / 536,568 B /
+`dropped_weight_mass = 6.407e-3`），Khronos validator **0 errors / 0 warnings**；
+Blender 5.3 无头回读 PASS（52 骨骼 / 6890 顶点 / 52 顶点组 / `motion`），用裁剪后权重
+生成的同源 reference 逐帧最大误差 7.38e-7 m。对应测试在真实 `model.npz` 缺失时自动 skip。
 
 ## 边界与已知限制
 
 - 只支持 SMPL-H（52 关节）；姿势混合形状 `posedirs` 与上游一致地**不启用**（纯 LBS）。
-- 权重每顶点最多 4 个影响；真实模型若超过 4 且丢弃质量 > 1e-3 会报错而不是静默变形。
+- 权重每顶点最多 4 个影响：真实 SMPL-H 单顶点最多 8 个非零影响，导出器保留 top-4 并
+  重归一化；丢弃质量上限 1e-2（真实模型实测最大 6.407e-3，顶点 1998；相对完整权重的
+  最大顶点差约 4.24e-4 m）。超过上限会报 `skin_weights_invalid` 而不是静默变形。
 - 无 UV/贴图/材质动画；脚部不自动贴地（与 FlowHMR 网页 viewer 语义一致）。
 - 保留 root motion；`--inplace` 冻结 XZ、保留 Y。
 - GLB 内嵌 SMPL-H 网格与 skinning weights，属非商业模型数据；v1 仅本机自用，

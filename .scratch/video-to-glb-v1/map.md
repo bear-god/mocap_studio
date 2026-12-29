@@ -38,6 +38,7 @@
 - [实现纯 Python npz → GLB 导出器及测试](issues/06-glb-exporter.md)：`worker/glb/`（仅 numpy）落地，接口 `export_npz_to_glb / build_glb / load_body_model` + 错误码；validator 0/0/0/0、Blender 逐帧误差 ≤5.8e-7 m、155 帧 539,884 B / 0.012 s、900 帧 1,171,720 B / 0.026 s、跨 numpy 1.26/2.5.5 逐字节一致；真实 `model.npz` 联调与目视验收依赖工单 05。
 - [冻结 v1 接口契约](issues/07-contracts.md)：[`docs/spec/v1-contracts.md`](../../docs/spec/v1-contracts.md) 定义 9 个 HTTP 端点 + `{code,message}` 错误体 + 中文文案映射、`queued → running → succeeded|failed|cancelled` 状态机与 `cancel_requested`/重启恢复、5 个 Stage 与等权进度、worker JSON-lines v1（`load/run/cancel/shutdown/ping` + `ready/stage/done/error/pong`）、Run 目录与 `meta.json`、SQLite `runs`+`run_stages` 两表 + sqlx 迁移、GLB 硬约束（52 关节 / `motion` / `{video_stem}_flowhmr.glb`）；16 个 fixtures + `validate.py` 929 断言通过。取舍：`input.<ext>`、超长截断、未就绪 503、GLB 错误码透传工单 06。
 - [搭建推理运行时（engine/）并冒烟](issues/05-runtime-provisioning.md)：`scripts/provision.py`（六步幂等 + `--check`）、`fetch_parallel.sh`（Range 分块并行）、`smoke.py`（M0–M6 带耗时/显存）落地；本机全流程 4.5 分钟 / 11 GB，venv 全命中 uv 缓存（2.1 s），4.83 GB 权重 254.8 s；M0–M6 全过，M6 端到端 34.0 s / 峰值 10,125 MiB、产物 `poses (151,52,3)`。Pi4 权重仍缺（HF 实测 100–180 KB/s，2–6 小时，后台续传中），v1 暂以 `static` 为可用后端。真实权重暴露导出器 top-4 裁剪缺陷，登记为工单 12。
+- [修复 GLB 导出器对真实 SMPL-H 权重的兼容性](issues/12-glb-real-model-compat.md)：保留 top-4 + 重归一化（不启用 top-8），`DROPPED_WEIGHT_TOLERANCE` 调为 `1e-2`，零权重 padding 槽位关节号写 0；真实权重导出成功（151 帧 / 536,568 B / 丢弃 6.407e-3），validator 0 errors / 0 warnings，Blender 回读 PASS（逐帧误差 7.38e-7 m）；记录于 ADR 0003，测试 39 passed。
 
 ## Not yet specified
 

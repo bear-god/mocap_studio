@@ -103,3 +103,7 @@ blender -b --factory-startup --python-exit-code 1 -P worker/glb/validate_glb_ble
 
 真实 `model.npz` 到位后联调发现两处只在真实权重下出现的问题：单顶点最多 8 个非零影响导致 top-4 裁剪超阈值被拒（顶点 1998 丢 6.4e-3），以及零权重 padding 槽位产生 63 条 `ACCESSOR_JOINTS_USED_ZERO_WEIGHT` 警告。
 本单的 0/0 验证是用合成体模做的，结论对真实数据不成立。已登记为工单 [`12-glb-real-model-compat.md`](12-glb-real-model-compat.md)。
+
+**已由工单 12 修复**：保留 top-4 并重归一化，丢弃质量上限调到 `1e-2`，零权重 padding 槽位关节号写 0；
+真实权重导出 validator 0 errors / 0 warnings，Blender 回读 PASS。详见
+[`docs/adr/0003-glb-skinning-top4.md`](../../../docs/adr/0003-glb-skinning-top4.md) 与 `worker/glb/README.md`。
