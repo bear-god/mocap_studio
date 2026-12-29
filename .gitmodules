@@ -1,0 +1,4 @@
+[submodule "FlowHMR"]
+	path = FlowHMR
+	url = https://github.com/flowhmr/flowhmr.git
+	shallow = true

@@ -9,7 +9,7 @@
 ## Notes
 
 - 与用户交互用简体中文；代码、接口、术语用英文。
-- `FlowHMR/` 是 vendored 上游快照（`269e76ca`，只读基线，228 个 tracked 文件），不得直接修改；新代码全部写在它之外。
+- `FlowHMR/` 是 git submodule，固定在上游 `flowhmr/flowhmr` 的 `269e76ca`（只读基线，1 个 gitlink），不得直接修改；克隆后先 `git submodule update --init FlowHMR`，新代码全部写在它之外。
 - 研究基础（本 session 已核实）：
   - [`research/glb-export.md`](research/glb-export.md)：GLB 导出路线；可运行原型与验证脚本在 `research/probe/`。
   - [`research/env-provisioning.md`](research/env-provisioning.md)：环境与资源清点、下载渠道、sha256、冒烟里程碑。
@@ -26,7 +26,7 @@
   - 先认领（`Status: claimed`）再动工；完成后写 `## Answer`、改 `Status: resolved`，并把一行上下文指针追加到本文件 **Decisions so far**。
   - 一个 session 只解决一个工单；research 工单例外，可由子代理并行解决。
   - 实现类工单必须给出可复现的验证命令与结果；普通单测不得依赖 GPU、真实权重。
-  - 涉及上游行为时以 `FlowHMR/` 快照为准；`FlowHMR-Windows` 只作衍生参考。
+  - 涉及上游行为时以 `FlowHMR/` 子模块为准；`FlowHMR-Windows` 只作衍生参考。
 - 关键路径：`05 → 12 → 08 → 11`。`04`、`06`、`07` 已就绪；`09`、`10` 只依赖 07，可并行开工。
 
 ## Decisions so far
@@ -58,6 +58,6 @@
 - 训练、GRPO、PHC 仿真。
 - 账号体系、多用户、公网部署、内网共享。
 - CLI 与 rust-embed 单二进制（v1 只有 HTTP API + 前端）。
-- 直接修改 `FlowHMR/` 快照。
+- 直接修改 `FlowHMR/`（submodule 内的上游代码）。
 - 商业授权、对外分发或 SaaS。
 - 移动端适配。

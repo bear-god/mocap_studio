@@ -4,7 +4,7 @@
 Idempotent and re-entrant: every step checks the current state first, so an
 interrupted run can simply be started again. Steps:
 
-    source      copy the read-only ``FlowHMR/`` snapshot to ``engine/flowhmr/``
+    source      copy the read-only ``FlowHMR/`` submodule to ``engine/flowhmr/``
     submodules  copy ``third_party/sam-3d-body`` from FlowHMR-Windows (pinned SHA)
     pi4-code    generate ``third_party/pi4_camera/`` via the upstream script
     venv        create ``engine/.venv`` (Python 3.11) and install dependencies
@@ -47,6 +47,7 @@ DOWNLOADS = ENGINE / ".downloads"
 PYBIN = VENV / "bin" / "python"
 
 UPSTREAM = REPO / "FlowHMR"
+# Fallback when the nested ``FlowHMR/third_party/sam-3d-body`` submodule is not initialized.
 DEFAULT_SAM3D_SRC = Path("/home/beargod/projects/FlowHMR-Windows/third_party/sam-3d-body")
 SAM3D_PINNED = "b5c765a0d89d789985e186d396315e7590887b94"
 PI4_REVISION = "32dfbea9ce6268ea17446208a804710df9475c32"
@@ -266,9 +267,9 @@ def fetch_parallel(url: str, dest: Path, size: int, sha256: str | None, *, chunk
 
 
 def step_source(args: argparse.Namespace) -> None:
-    log("[source] 复制上游快照 FlowHMR/ → engine/flowhmr/")
+    log("[source] 复制上游 submodule FlowHMR/ → engine/flowhmr/")
     if not UPSTREAM.is_dir():
-        raise ProvisionError(f"找不到上游快照：{UPSTREAM}")
+        raise ProvisionError(f"找不到 FlowHMR 子模块：{UPSTREAM}（先运行 git submodule update --init FlowHMR）")
 
     def ignore(dirpath: str, names: list[str]) -> list[str]:
         rel = Path(dirpath).relative_to(UPSTREAM)
@@ -287,7 +288,13 @@ def step_source(args: argparse.Namespace) -> None:
 
 
 def step_submodules(args: argparse.Namespace) -> None:
-    src = Path(args.sam3d_src)
+    nested = UPSTREAM / "third_party" / "sam-3d-body"
+    if args.sam3d_src:
+        src = Path(args.sam3d_src)
+    elif (nested / ".git").exists():
+        src = nested
+    else:
+        src = DEFAULT_SAM3D_SRC
     log(f"[submodules] 复制 third_party/sam-3d-body ← {src}")
     if not (src / ".git").exists():
         raise ProvisionError(f"源目录不是 git 检出，无法校验 pinned SHA：{src}")
@@ -484,8 +491,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--check", action="store_true", help="只报告状态，不写盘")
     parser.add_argument("--download-pi4", action="store_true",
                         help="同时下载 1.86 GB 的 Pi4 相机权重（约 76 分钟）")
-    parser.add_argument("--sam3d-src", default=str(DEFAULT_SAM3D_SRC),
-                        help="sam-3d-body 的本地 git 检出目录")
+    parser.add_argument("--sam3d-src", default=None,
+                        help="sam-3d-body 的本地 git 检出目录（默认优先用 FlowHMR 子模块内已初始化的 "
+                             "third_party/sam-3d-body，否则用本机 FlowHMR-Windows）")
     args = parser.parse_args(argv)
 
     if args.check:

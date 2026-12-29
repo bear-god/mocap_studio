@@ -9,6 +9,9 @@
 ## 快速开始
 
 ```bash
+# 0. 克隆后初始化只读基线 submodule（只拉 FlowHMR 本体）
+git submodule update --init FlowHMR
+
 # 1. 准备运行时（幂等，可反复执行；中断后重跑即可续上）
 python scripts/provision.py
 
@@ -30,7 +33,7 @@ python scripts/provision.py --only pi4-weight --download-pi4
 
 ## 为什么要有 `engine/`
 
-- `FlowHMR/` 是 vendored 的只读基线（上游 `269e76ca`），不往里写权重或子模块。
+- `FlowHMR/` 是上游 `flowhmr/flowhmr` 的 git submodule（固定 `269e76ca`），只读；不往里写权重或手动修改子模块。
 - 上游代码按**包根相对路径**解析资源（`ckpts/`、`checkpoints/`、`assets/body_models/`、`third_party/pi4_camera/`，见 `flowhmr/utils/runtime_camera_backends.py:124`、`runtime_sam_features.py:15`），所以运行时必须是**完整副本**，不能用 symlink 拼子目录。
 - worker（工单 08）通过 `MOCAP_ENGINE_ROOT=engine/flowhmr` 指向它，用 `engine/.venv/bin/python` 启动。
 
@@ -68,8 +71,8 @@ engine/
 
 | 步骤 | 做什么 | 幂等判据 | 实测 |
 |---|---|---|---|
-| `source` | 复制 `FlowHMR/` → `engine/flowhmr/`，排除 `.git`、权重目录、已生成的子模块 | 每次覆盖同名文件，**从不删除**权重 | 227 文件 / 0.0 s |
-| `submodules` | 校验 `FlowHMR-Windows/third_party/sam-3d-body` 的 HEAD 与工作区，再复制 | HEAD 必须等于 `b5c765a0` | 105 文件 |
+| `source` | 复制 `FlowHMR/`（submodule）→ `engine/flowhmr/`，排除 `.git`、权重目录、已生成的子模块 | 每次覆盖同名文件，**从不删除**权重 | 227 文件 / 0.0 s |
+| `submodules` | 优先校验已初始化的 `FlowHMR/third_party/sam-3d-body`，否则用本机 `FlowHMR-Windows` 的检出，校验 HEAD 与工作区后复制 | HEAD 必须等于 `b5c765a0` | 105 文件 |
 | `pi4-code` | 跑上游 `tools/setup_pi4_camera.py`（13 次 `api.github.com`） | `third_party/pi4_camera/REVISION` 匹配 | 14 文件 |
 | `venv` | `uv venv --python 3.11`，先试 `--offline`，失败再走阿里云 | 已存在的 venv 直接复用 | **2.1 s**（全命中 uv 缓存） |
 | `weights` | 下载 + 校验 8 个权重（见下表） | 每个文件先比对大小与 sha256 | **254.8 s** |
