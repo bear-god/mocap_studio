@@ -30,7 +30,7 @@ uv pip install --python .venv/bin/python "numpy<2" pytest
 
 ## 测试命令
 
-一条命令完成环境检查、构建、单元测试、真实后端端到端闭环、GLB/Blender 验收与清理：
+一条命令完成环境检查、构建、单元测试、真实 Shell 与 Worker 端到端闭环、GLB/Blender 验收与清理：
 
 ```bash
 ./scripts/acceptance.sh
@@ -60,7 +60,7 @@ blender -b --factory-startup --python-exit-code 1 \
     output/glb_check/synthetic.glb --reference output/glb_check/reference.npz
 ```
 
-真实后端 Playwright 用例（需先启动 Shell）：`cd web && MOCAP_E2E_BASE_URL=http://127.0.0.1:8787 pnpm test:e2e:real`。
+真实 Shell 与 Worker Playwright 用例（需先启动 Shell）：`cd web && MOCAP_E2E_BASE_URL=http://127.0.0.1:8787 pnpm test:e2e:real`。
 
 契约 fixtures 校验：
 
