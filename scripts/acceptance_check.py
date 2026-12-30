@@ -25,17 +25,9 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from tests import glb_reader, lbs_reference  # noqa: E402
+from worker.protocol import FIXED_PARAMS, STAGE_NAMES
 
-STAGES = ("detection", "camera", "feature_extract", "generation", "glb_export")
-FIXED_PARAMS = {
-    "seed": 0,
-    "cfg_scale": 1.0,
-    "steps": 20,
-    "max_frames": 900,
-    "detector": "yolo26m",
-    "camera": "auto",
-    "person_selection": "auto",
-}
+STAGES = STAGE_NAMES
 MAX_INFLUENCES = 4
 
 
