@@ -293,6 +293,12 @@ fn failure_stage(stages: &[StageView]) -> Option<StageName> {
     {
         return Some(stage.name);
     }
+    if let Some(stage) = stages
+        .iter()
+        .find(|stage| stage.status == StageStatus::Pending)
+    {
+        return Some(stage.name);
+    }
     stages
         .iter()
         .rev()
