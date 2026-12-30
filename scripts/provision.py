@@ -68,8 +68,7 @@ SOURCE_EXCLUDE_REL = {
 SOURCE_EXCLUDE_NAMES = {".git", ".venv", "output", "runs", "ckpts", "checkpoints", "node_modules"}
 
 # Every weight the default (static-camera) inference path needs, plus two optional
-# ones. ``sha256`` is the pinned upstream value verified in
-# .scratch/video-to-glb-v1/research/env-provisioning.md §3.
+# ones. ``sha256`` is the pinned upstream value.
 WEIGHTS = [
     {
         "label": "FlowHMR 权重",

@@ -48,5 +48,3 @@ GitHub 的 issue 与 PR 共用编号空间，单独的 `#42` 可能是两者之�
 - **前沿（Frontier）查询**：按地图顺序列出地图的 open 子 issue 中无 assignee、无 open blocker 者，第一个即入选：`gh api --paginate repos/{owner}/{repo}/issues/<map>/sub_issues --jq '.[] | select(.state == "open" and (.assignees | length) == 0 and .issue_dependencies_summary.blocked_by == 0) | "#\(.number) \(.title)"'`。无子 issue 时，改从地图正文的 task list 读取子工单，并过滤掉已有 assignee 或 `Blocked by` 行仍有 open issue 的项。
 - **认领**：`gh issue edit <n> --add-assignee @me`，session 的第一次写操作。
 - **解决**：`gh issue comment <n> --body "<answer>"` → `gh issue close <n>` → 在地图 `## Decisions so far` 标题下追加一条上下文指针（要点 + 链接）。
-
-历史 effort 的 `.scratch/<effort>/` 保留为只读资料，新建工单与地图不再写到那里。
