@@ -48,7 +48,6 @@ def test_timestamps_are_rfc3339_utc_milliseconds():
     assert len(stamp) == len("2026-12-05T15:36:52.120Z")
     assert stamp.endswith("Z")
     assert stamp[10] == "T" and stamp[19] == "."
-    # 能按固定格式解析
     from datetime import datetime
     datetime.strptime(stamp, "%Y-%m-%dT%H:%M:%S.%fZ")
 
@@ -99,7 +98,6 @@ def test_stage_tracker_enforces_order_monotonicity_and_completion():
     tracker.report("generation", 100, "Generation complete")
     tracker.report("glb_export", 0, "Exporting GLB")
     tracker.report("glb_export", 100, "GLB written (123 bytes)")
-    # 完成后的旧阶段与重复事件被忽略
     tracker.report("generation", 100, "again")
     tracker.report("glb_export", 100, "again")
 
@@ -145,7 +143,6 @@ def test_stage_tracker_synthesizes_missing_earlier_stages():
         assert own, f"{name} was not emitted"
         assert own[0][1] == "running" and own[0][2] == 0
         assert own[-1][1] == "completed" and own[-1][2] == 100
-    # 阶段仍按固定顺序出现
     ordered = [name for i, name in enumerate(names) if i == 0 or names[i - 1] != name]
     assert ordered == list(protocol.STAGE_NAMES)
 
@@ -217,7 +214,6 @@ def test_message_builders_produce_contract_envelopes():
     assert done["type"] == "done" and done["status"] == "succeeded"
     assert done["error"] is None and done["fps"] == 30
     assert done["num_frames"] == 5 and done["artifacts"]["glb"]["file"] == "motion.glb"
-    # 所有事件都可按协议 JSON 编码且无 NaN
     for message in (error, ready, pong, stage, done):
         encoded = protocol.encode_message(message)
         assert "\n" not in encoded
