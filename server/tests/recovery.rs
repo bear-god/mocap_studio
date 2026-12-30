@@ -102,6 +102,24 @@ async fn restart_recovery_fails_interrupted_runs_and_preserves_history() {
     .await;
     let running_id = running["id"].as_str().unwrap().to_string();
     wait_status(&client, &base, &running_id, "running").await;
+    tokio::time::timeout(Duration::from_secs(8), async {
+        loop {
+            let detail: serde_json::Value = client
+                .get(format!("{base}/api/runs/{running_id}"))
+                .send()
+                .await
+                .unwrap()
+                .json()
+                .await
+                .unwrap();
+            if detail["stages"][0]["status"] == "running" {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .unwrap();
     let queued = upload(
         &client,
         &format!("{base}/api/runs"),

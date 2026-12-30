@@ -3,6 +3,7 @@ import {
   STAGE_LABELS,
   STAGE_ORDER,
   STAGE_STATUS_LABELS,
+  progressTone,
 } from '../lib/stages';
 
 interface StageProgressProps {
@@ -33,26 +34,12 @@ const STAGE_CARD_TONE: Record<StageStatus, string> = {
   cancelled: 'border-amber-400/30 bg-amber-400/5',
 };
 
-function progressTone(status: StageStatus): string | undefined {
-  if (status === 'completed') return 'success';
-  if (status === 'failed') return 'danger';
-  if (status === 'cancelled') return 'warning';
-  return undefined;
-}
-
 function stageForName(run: RunDetail, name: StageName): Stage {
   return run.stages.find((stage) => stage.name === name) ?? { name, ...FALLBACK_STAGE };
 }
 
 export function StageProgress({ run }: StageProgressProps) {
-  const overallTone =
-    run.status === 'succeeded'
-      ? 'success'
-      : run.status === 'failed'
-        ? 'danger'
-        : run.status === 'cancelled'
-          ? 'warning'
-          : undefined;
+  const overallTone = progressTone(run.status);
 
   return (
     <section aria-label="阶段进度" className="space-y-3">
@@ -65,7 +52,7 @@ export function StageProgress({ run }: StageProgressProps) {
         max={100}
         value={run.progress}
         data-tone={overallTone}
-        aria-label="任务总进度"
+        aria-label="Run 总进度"
       />
 
       <ol className="space-y-2">

@@ -6,7 +6,7 @@ use crate::model::{
 use sqlx::sqlite::{
     SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions, SqliteRow, SqliteSynchronous,
 };
-use sqlx::{Row, SqlitePool};
+use sqlx::{Row, Sqlite, SqlitePool, Transaction};
 use std::fmt;
 use std::path::Path;
 use std::time::Duration;
@@ -103,6 +103,12 @@ pub struct CancelFinish {
     pub run_id: String,
     pub finished_at: String,
     pub duration_ms: Option<i64>,
+}
+
+enum TerminalFinish {
+    Succeeded(SuccessFinish),
+    Failed(FailureFinish),
+    Cancelled(CancelFinish),
 }
 
 #[derive(Debug, Clone)]
@@ -257,6 +263,47 @@ fn row_to_stage(row: &SqliteRow) -> Result<StageView, sqlx::Error> {
         started_at: row.try_get("started_at")?,
         finished_at: row.try_get("finished_at")?,
     })
+}
+
+async fn fetch_stages(
+    tx: &mut Transaction<'_, Sqlite>,
+    run_id: &str,
+) -> Result<Vec<StageView>, sqlx::Error> {
+    let rows = sqlx::query(
+        "SELECT name, status, progress, message, started_at, finished_at \
+         FROM run_stages WHERE run_id = ? ORDER BY position",
+    )
+    .bind(run_id)
+    .fetch_all(&mut **tx)
+    .await?;
+    rows.iter().map(row_to_stage).collect()
+}
+
+async fn fetch_run(tx: &mut Transaction<'_, Sqlite>, run_id: &str) -> Result<RunRow, sqlx::Error> {
+    let sql = format!("SELECT {RUN_COLUMNS} FROM runs WHERE id = ?");
+    let row = sqlx::query(&sql).bind(run_id).fetch_one(&mut **tx).await?;
+    row_to_run(&row)
+}
+
+fn failure_stage(stages: &[StageView]) -> Option<StageName> {
+    if let Some(stage) = stages
+        .iter()
+        .rev()
+        .find(|stage| stage.status == StageStatus::Running)
+    {
+        return Some(stage.name);
+    }
+    if let Some(stage) = stages
+        .iter()
+        .find(|stage| stage.status == StageStatus::Pending)
+    {
+        return Some(stage.name);
+    }
+    stages
+        .iter()
+        .rev()
+        .find(|stage| stage.status == StageStatus::Completed)
+        .map(|stage| stage.name)
 }
 
 impl Db {
@@ -450,20 +497,10 @@ impl Db {
 
     pub async fn apply_stage(&self, update: StageUpdate) -> Result<RunRow, sqlx::Error> {
         let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
-        let stage_rows = sqlx::query(
-            "SELECT name, status, progress, message, started_at, finished_at \
-             FROM run_stages WHERE run_id = ? ORDER BY position",
-        )
-        .bind(&update.run_id)
-        .fetch_all(&mut *tx)
-        .await?;
-        if stage_rows.is_empty() {
+        let mut stages = fetch_stages(&mut tx, &update.run_id).await?;
+        if stages.is_empty() {
             return Err(sqlx::Error::RowNotFound);
         }
-        let mut stages: Vec<StageView> = stage_rows
-            .iter()
-            .map(row_to_stage)
-            .collect::<Result<Vec<_>, _>>()?;
         let target = stages
             .iter_mut()
             .find(|stage| stage.name == update.stage)
@@ -515,20 +552,21 @@ impl Db {
         .bind(update.stage.as_str())
         .execute(&mut *tx)
         .await?;
+        let latest_stage = stages
+            .iter()
+            .rev()
+            .find(|stage| stage.status != StageStatus::Pending)
+            .map(|stage| stage.name)
+            .unwrap_or(update.stage);
         let total: i64 = stages.iter().map(|s| s.progress).sum();
         let run_progress = (total / 5).clamp(0, 100);
         sqlx::query("UPDATE runs SET stage = ?, progress = MAX(progress, ?) WHERE id = ?")
-            .bind(update.stage.as_str())
+            .bind(latest_stage.as_str())
             .bind(run_progress)
             .bind(&update.run_id)
             .execute(&mut *tx)
             .await?;
-        let sql = format!("SELECT {RUN_COLUMNS} FROM runs WHERE id = ?");
-        let row = sqlx::query(&sql)
-            .bind(&update.run_id)
-            .fetch_one(&mut *tx)
-            .await?;
-        let run = row_to_run(&row)?;
+        let run = fetch_run(&mut tx, &update.run_id).await?;
         tx.commit().await?;
         Ok(run)
     }
@@ -537,175 +575,135 @@ impl Db {
         &self,
         finish: SuccessFinish,
     ) -> Result<Option<RunRow>, sqlx::Error> {
-        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
-        let result = sqlx::query(
-            "UPDATE runs SET status = 'succeeded', progress = 100, stage = 'glb_export', \
-             finished_at = ?, num_frames = ?, duration_ms = ?, glb_size = ?, glb_sha256 = ?, \
-             npz_size = ?, npz_sha256 = ?, worker_version = COALESCE(?, worker_version), \
-             error_code = NULL, error_message = NULL, cancel_requested = 0 \
-             WHERE id = ? AND status = 'running'",
-        )
-        .bind(&finish.finished_at)
-        .bind(finish.num_frames)
-        .bind(finish.duration_ms)
-        .bind(finish.glb_size)
-        .bind(&finish.glb_sha256)
-        .bind(finish.npz_size)
-        .bind(&finish.npz_sha256)
-        .bind(&finish.worker_version)
-        .bind(&finish.run_id)
-        .execute(&mut *tx)
-        .await?;
-        if result.rows_affected() == 0 {
-            return Ok(None);
-        }
-        sqlx::query(
-            "UPDATE run_stages SET status = 'completed', progress = 100, \
-             started_at = COALESCE(started_at, ?), finished_at = COALESCE(finished_at, ?) \
-             WHERE run_id = ?",
-        )
-        .bind(&finish.finished_at)
-        .bind(&finish.finished_at)
-        .bind(&finish.run_id)
-        .execute(&mut *tx)
-        .await?;
-        let sql = format!("SELECT {RUN_COLUMNS} FROM runs WHERE id = ?");
-        let row = sqlx::query(&sql)
-            .bind(&finish.run_id)
-            .fetch_one(&mut *tx)
-            .await?;
-        let run = row_to_run(&row)?;
-        tx.commit().await?;
-        Ok(Some(run))
+        self.finalize(TerminalFinish::Succeeded(finish)).await
     }
 
     pub async fn finalize_failed(
         &self,
         finish: FailureFinish,
     ) -> Result<Option<RunRow>, sqlx::Error> {
-        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
-        let stage_rows = sqlx::query(
-            "SELECT name, status, progress, message, started_at, finished_at \
-             FROM run_stages WHERE run_id = ? ORDER BY position",
-        )
-        .bind(&finish.run_id)
-        .fetch_all(&mut *tx)
-        .await?;
-        let stages: Vec<StageView> = stage_rows
-            .iter()
-            .map(row_to_stage)
-            .collect::<Result<Vec<_>, _>>()?;
-        if let Some(running) = stages
-            .iter()
-            .rev()
-            .find(|s| s.status == StageStatus::Running)
-        {
-            sqlx::query(
-                "UPDATE run_stages SET status = 'failed', \
-                 started_at = COALESCE(started_at, ?), finished_at = ? \
-                 WHERE run_id = ? AND name = ?",
-            )
-            .bind(&finish.finished_at)
-            .bind(&finish.finished_at)
-            .bind(&finish.run_id)
-            .bind(running.name.as_str())
-            .execute(&mut *tx)
-            .await?;
-        } else if let Some(completed) = stages
-            .iter()
-            .rev()
-            .find(|s| s.status == StageStatus::Completed)
-        {
-            sqlx::query(
-                "UPDATE run_stages SET status = 'failed', finished_at = ? \
-                 WHERE run_id = ? AND name = ?",
-            )
-            .bind(&finish.finished_at)
-            .bind(&finish.run_id)
-            .bind(completed.name.as_str())
-            .execute(&mut *tx)
-            .await?;
-        }
-        let message = sanitize_message(&finish.error_message);
-        let result = sqlx::query(
-            "UPDATE runs SET status = 'failed', error_code = ?, error_message = ?, \
-             finished_at = ?, duration_ms = COALESCE(?, duration_ms), \
-             num_frames = COALESCE(?, num_frames), cancel_requested = 0 \
-             WHERE id = ? AND status NOT IN ('succeeded','failed','cancelled')",
-        )
-        .bind(&finish.error_code)
-        .bind(&message)
-        .bind(&finish.finished_at)
-        .bind(finish.duration_ms)
-        .bind(finish.num_frames)
-        .bind(&finish.run_id)
-        .execute(&mut *tx)
-        .await?;
-        if result.rows_affected() == 0 {
-            return Ok(None);
-        }
-        let sql = format!("SELECT {RUN_COLUMNS} FROM runs WHERE id = ?");
-        let row = sqlx::query(&sql)
-            .bind(&finish.run_id)
-            .fetch_one(&mut *tx)
-            .await?;
-        let run = row_to_run(&row)?;
-        tx.commit().await?;
-        Ok(Some(run))
+        self.finalize(TerminalFinish::Failed(finish)).await
     }
 
     pub async fn finalize_cancelled(
         &self,
         finish: CancelFinish,
     ) -> Result<Option<RunRow>, sqlx::Error> {
+        self.finalize(TerminalFinish::Cancelled(finish)).await
+    }
+
+    async fn finalize(&self, finish: TerminalFinish) -> Result<Option<RunRow>, sqlx::Error> {
+        let run_id = match &finish {
+            TerminalFinish::Succeeded(finish) => finish.run_id.clone(),
+            TerminalFinish::Failed(finish) => finish.run_id.clone(),
+            TerminalFinish::Cancelled(finish) => finish.run_id.clone(),
+        };
         let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
-        let stage_rows = sqlx::query(
-            "SELECT name, status, progress, message, started_at, finished_at \
-             FROM run_stages WHERE run_id = ? ORDER BY position",
-        )
-        .bind(&finish.run_id)
-        .fetch_all(&mut *tx)
-        .await?;
-        let stages: Vec<StageView> = stage_rows
-            .iter()
-            .map(row_to_stage)
-            .collect::<Result<Vec<_>, _>>()?;
-        if let Some(running) = stages
-            .iter()
-            .rev()
-            .find(|s| s.status == StageStatus::Running)
-        {
-            sqlx::query(
-                "UPDATE run_stages SET status = 'cancelled', \
-                 started_at = COALESCE(started_at, ?), finished_at = ? \
-                 WHERE run_id = ? AND name = ?",
-            )
-            .bind(&finish.finished_at)
-            .bind(&finish.finished_at)
-            .bind(&finish.run_id)
-            .bind(running.name.as_str())
-            .execute(&mut *tx)
-            .await?;
-        }
-        let result = sqlx::query(
-            "UPDATE runs SET status = 'cancelled', cancel_requested = 1, finished_at = ?, \
-             duration_ms = COALESCE(?, duration_ms), error_code = NULL, error_message = NULL \
-             WHERE id = ? AND status NOT IN ('succeeded','failed','cancelled')",
-        )
-        .bind(&finish.finished_at)
-        .bind(finish.duration_ms)
-        .bind(&finish.run_id)
-        .execute(&mut *tx)
-        .await?;
-        if result.rows_affected() == 0 {
+        let affected = match finish {
+            TerminalFinish::Succeeded(finish) => {
+                let result = sqlx::query(
+                    "UPDATE runs SET status = 'succeeded', progress = 100, stage = 'glb_export', \
+                     finished_at = ?, num_frames = ?, duration_ms = ?, glb_size = ?, glb_sha256 = ?, \
+                     npz_size = ?, npz_sha256 = ?, worker_version = COALESCE(?, worker_version), \
+                     error_code = NULL, error_message = NULL, cancel_requested = 0 \
+                     WHERE id = ? AND status = 'running'",
+                )
+                .bind(&finish.finished_at)
+                .bind(finish.num_frames)
+                .bind(finish.duration_ms)
+                .bind(finish.glb_size)
+                .bind(&finish.glb_sha256)
+                .bind(finish.npz_size)
+                .bind(&finish.npz_sha256)
+                .bind(&finish.worker_version)
+                .bind(&finish.run_id)
+                .execute(&mut *tx)
+                .await?;
+                if result.rows_affected() > 0 {
+                    sqlx::query(
+                        "UPDATE run_stages SET status = 'completed', progress = 100, \
+                         started_at = COALESCE(started_at, ?), finished_at = COALESCE(finished_at, ?) \
+                         WHERE run_id = ?",
+                    )
+                    .bind(&finish.finished_at)
+                    .bind(&finish.finished_at)
+                    .bind(&finish.run_id)
+                    .execute(&mut *tx)
+                    .await?;
+                }
+                result.rows_affected()
+            }
+            TerminalFinish::Failed(finish) => {
+                let stages = fetch_stages(&mut tx, &finish.run_id).await?;
+                let failed_stage = failure_stage(&stages);
+                if let Some(stage) = failed_stage {
+                    sqlx::query(
+                        "UPDATE run_stages SET status = 'failed', \
+                         started_at = COALESCE(started_at, ?), finished_at = ? \
+                         WHERE run_id = ? AND name = ?",
+                    )
+                    .bind(&finish.finished_at)
+                    .bind(&finish.finished_at)
+                    .bind(&finish.run_id)
+                    .bind(stage.as_str())
+                    .execute(&mut *tx)
+                    .await?;
+                }
+                let message = sanitize_message(&finish.error_message);
+                let result = sqlx::query(
+                    "UPDATE runs SET status = 'failed', stage = COALESCE(?, stage), \
+                     error_code = ?, error_message = ?, \
+                     finished_at = ?, duration_ms = COALESCE(?, duration_ms), \
+                     num_frames = COALESCE(?, num_frames), cancel_requested = 0 \
+                     WHERE id = ? AND status NOT IN ('succeeded','failed','cancelled')",
+                )
+                .bind(failed_stage.map(StageName::as_str))
+                .bind(&finish.error_code)
+                .bind(&message)
+                .bind(&finish.finished_at)
+                .bind(finish.duration_ms)
+                .bind(finish.num_frames)
+                .bind(&finish.run_id)
+                .execute(&mut *tx)
+                .await?;
+                result.rows_affected()
+            }
+            TerminalFinish::Cancelled(finish) => {
+                let stages = fetch_stages(&mut tx, &finish.run_id).await?;
+                if let Some(stage) = stages
+                    .iter()
+                    .rev()
+                    .find(|stage| stage.status == StageStatus::Running)
+                {
+                    sqlx::query(
+                        "UPDATE run_stages SET status = 'cancelled', \
+                         started_at = COALESCE(started_at, ?), finished_at = ? \
+                         WHERE run_id = ? AND name = ?",
+                    )
+                    .bind(&finish.finished_at)
+                    .bind(&finish.finished_at)
+                    .bind(&finish.run_id)
+                    .bind(stage.name.as_str())
+                    .execute(&mut *tx)
+                    .await?;
+                }
+                let result = sqlx::query(
+                    "UPDATE runs SET status = 'cancelled', cancel_requested = 1, finished_at = ?, \
+                     duration_ms = COALESCE(?, duration_ms), error_code = NULL, error_message = NULL \
+                     WHERE id = ? AND status NOT IN ('succeeded','failed','cancelled')",
+                )
+                .bind(&finish.finished_at)
+                .bind(finish.duration_ms)
+                .bind(&finish.run_id)
+                .execute(&mut *tx)
+                .await?;
+                result.rows_affected()
+            }
+        };
+        if affected == 0 {
             return Ok(None);
         }
-        let sql = format!("SELECT {RUN_COLUMNS} FROM runs WHERE id = ?");
-        let row = sqlx::query(&sql)
-            .bind(&finish.run_id)
-            .fetch_one(&mut *tx)
-            .await?;
-        let run = row_to_run(&row)?;
+        let run = fetch_run(&mut tx, &run_id).await?;
         tx.commit().await?;
         Ok(Some(run))
     }

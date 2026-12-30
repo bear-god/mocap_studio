@@ -79,7 +79,8 @@ Worker 在每次 `load` 时执行一次解析，结果写入 `ready.engine.camer
   `ckpts/yolo26m/yolo26m.pt`、SAM-3D-Body 的 `model.ckpt` 与 `assets/mhr_model.pt`、
   `assets/body_models/smplh/neutral/model.npz`、`smpl_neutral_J_regressor.pt`、
   `assets/motion_stats.json` 与 `third_party/sam-3d-body/`；缺失时回
-  `error{engine_load_failed}`，消息列出缺失项。
+  `error{engine_load_failed}`，消息列出缺失项；该错误非致命，Worker 回到空闲态并允许
+  Shell 再次发送 `load` 重试。
 - 调用上游 `V2MInferenceEngine.build(ckpt=..., model_cfg_path=..., device="cuda" 或
   "cpu", validation_steps=20, postprocess=False, detector_backend="yolo26m")`。
 - 每次 Run 调用前设置 `pipeline.validation_steps = 20`，并调用

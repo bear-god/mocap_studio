@@ -23,6 +23,8 @@ const STAGES = [
   { name: 'glb_export', label: 'GLB 导出' },
 ] as const;
 
+const ALLOWED_BACKENDS = ['pi4', 'vggt', 'simplevo', 'static'] as const;
+
 interface ConsoleTracker {
   errors: string[];
   pageErrors: string[];
@@ -55,7 +57,7 @@ function unexpectedConsoleErrors(errors: string[]): string[] {
   return errors.filter((text) => !text.startsWith('Failed to load resource'));
 }
 
-test('真实后端：上传 example.mp4、五阶段进度、three.js 预览与 GLB 下载', async ({
+test('真实 Shell 与 Worker：上传 example.mp4、五阶段进度、three.js 预览与 GLB 下载', async ({
   page,
   request,
 }) => {
@@ -89,11 +91,13 @@ test('真实后端：上传 example.mp4、五阶段进度、three.js 预览与 G
   };
   expect(health.status).toBe('ok');
   expect(health.worker.state).toBe('ready');
+  const cameraBackend = health.worker.camera_backend ?? '';
+  expect(ALLOWED_BACKENDS).toContain(cameraBackend);
 
   await page.goto('/');
   const uploadSection = page.getByRole('region', { name: '上传视频' });
   const library = page.getByRole('region', { name: '产物库' });
-  const detail = page.getByRole('region', { name: '任务详情' });
+  const detail = page.getByRole('region', { name: 'Run 详情' });
 
   await expect(page.getByRole('heading', { name: '视频动作捕捉' })).toBeVisible();
   await expect(page.getByText('服务正常')).toBeVisible();
@@ -140,7 +144,7 @@ test('真实后端：上传 example.mp4、五阶段进度、three.js 预览与 G
     .toMatch(/running|succeeded/);
 
   await expect(detail.getByText('运行中').first()).toBeVisible({ timeout: 30_000 });
-  await expect(detail.getByRole('button', { name: '取消任务 example.mp4' })).toBeVisible();
+  await expect(detail.getByRole('button', { name: '取消 Run example.mp4' })).toBeVisible();
   await detail.screenshot({ path: path.join(ARTIFACT_DIR, 'web-running.png') });
 
   const downloadLink = detail.getByRole('link', { name: /下载 GLB/ });
@@ -149,7 +153,7 @@ test('真实后端：上传 example.mp4、五阶段进度、three.js 预览与 G
   await expect(detail.getByText('总进度 100%')).toBeVisible();
   await expect(detail.getByText('151 帧 · 30 fps')).toBeVisible();
   const cameraItem = detail.locator('dl > div', { hasText: '相机后端' });
-  await expect(cameraItem).toContainText('static');
+  await expect(cameraItem).toContainText(cameraBackend);
 
   const stageSection = detail.locator('section[aria-label="阶段进度"]');
   await expect(stageSection.locator('li')).toHaveCount(STAGES.length);
@@ -201,7 +205,8 @@ test('真实后端：上传 example.mp4、五阶段进度、three.js 预览与 G
   expect(finalDetail.stage).toBe('glb_export');
   expect(finalDetail.progress).toBe(100);
   expect(finalDetail.cancel_requested).toBe(false);
-  expect(finalDetail.camera_backend).toBe('static');
+  expect(finalDetail.camera_backend).toBe(cameraBackend);
+  expect(health.worker.camera_backend).toBe(finalDetail.camera_backend);
   expect(finalDetail.num_frames).toBe(151);
   expect(finalDetail.fps).toBe(30);
   expect(finalDetail.duration_ms).toBeGreaterThan(0);

@@ -30,10 +30,10 @@ interface InfoItem {
 }
 
 function previewPlaceholder(run: RunDetailData): string {
-  if (run.status === 'failed') return '任务失败，暂无可用预览';
-  if (run.status === 'cancelled') return '任务已取消，暂无可用预览';
+  if (run.status === 'failed') return 'Run 失败，暂无可用预览';
+  if (run.status === 'cancelled') return 'Run 已取消，暂无可用预览';
   if (run.status === 'succeeded') return httpErrorMessage('artifact_not_ready');
-  return '任务完成后可在此预览 GLB 动作';
+  return 'Run 完成后可在此预览 GLB 动作';
 }
 
 export function RunDetail({
@@ -48,22 +48,22 @@ export function RunDetail({
 }: RunDetailProps) {
   return (
     <section
-      aria-label="任务详情"
+      aria-label="Run 详情"
       className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-slate-800 bg-slate-900/70 shadow-lg shadow-slate-950/30"
     >
       <div className="border-b border-slate-800/80 px-4 py-3">
-        <h2 className="text-sm font-semibold text-slate-100">任务详情</h2>
+        <h2 className="text-sm font-semibold text-slate-100">Run 详情</h2>
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto p-4">
         {!runId ? (
           <div className="flex h-full min-h-60 flex-col items-center justify-center gap-2 px-4 text-center text-sm text-slate-400">
-            <p>从产物库选择任务，或上传新视频开始转换。</p>
+            <p>从产物库选择 Run，或上传新视频开始转换。</p>
             <p className="text-xs text-slate-500">阶段进度、GLB 预览与下载会显示在这里。</p>
           </div>
         ) : isLoading ? (
           <div role="status" className="space-y-3">
-            <p className="text-sm text-slate-400">正在加载任务详情…</p>
+            <p className="text-sm text-slate-400">正在加载 Run 详情…</p>
             <div className="h-6 w-1/2 animate-pulse rounded bg-slate-800" />
             <div className="h-20 w-full animate-pulse rounded-lg bg-slate-800/70" />
             <div className="h-40 w-full animate-pulse rounded-lg bg-slate-800/70" />
@@ -99,10 +99,10 @@ export function RunDetail({
                     type="button"
                     disabled={cancelling || run.cancel_requested}
                     onClick={() => onCancel(run.id)}
-                    aria-label={`取消任务 ${run.filename}`}
+                    aria-label={`取消 Run ${run.filename}`}
                     className="rounded-lg border border-amber-400/40 bg-amber-400/10 px-3 py-1.5 text-sm font-medium text-amber-100 transition hover:bg-amber-400/20 disabled:cursor-not-allowed disabled:border-slate-700 disabled:bg-slate-800 disabled:text-slate-400"
                   >
-                    {cancelling || run.cancel_requested ? '取消中…' : '取消任务'}
+                    {cancelling || run.cancel_requested ? '取消中…' : '取消 Run'}
                   </button>
                 ) : null}
                 {run.status === 'succeeded' && run.artifacts.glb.available ? (
@@ -137,7 +137,7 @@ export function RunDetail({
 
             {run.status === 'cancelled' ? (
               <p className="rounded-lg border border-slate-700 bg-slate-900/60 px-3 py-2 text-sm text-slate-300">
-                任务已取消，未生成产物。
+                Run 已取消，未生成产物。
               </p>
             ) : null}
 
@@ -194,7 +194,7 @@ export function RunDetail({
             </section>
           </div>
         ) : (
-          <div className="px-4 py-8 text-center text-sm text-slate-400">暂无任务详情。</div>
+          <div className="px-4 py-8 text-center text-sm text-slate-400">暂无 Run 详情。</div>
         )}
       </div>
     </section>

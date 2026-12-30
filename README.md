@@ -87,7 +87,7 @@ Shell 启动后拉起 Worker 并加载 Engine（本机实测约 11 秒，契约�
 ./scripts/acceptance.sh
 ```
 
-脚本依次执行：环境与构建检查、fixtures 与三套单元测试（`pytest`、`cargo test`、`pnpm test`）、随机空闲端口启动 Rust 外壳与真实 Worker、真实后端 Playwright 闭环（上传 `example.mp4`、五个 Stage 进度、three.js 预览、下载 `example_flowhmr.glb`）、Run 产物与日志校验、GLB 结构检查、Khronos glTF-Validator、Blender 5.3 无头回读（52 骨骼 / 6890 顶点 / 蒙皮 / `motion` / 逐帧误差 < 1e-5 m）与无头渲染截图，最后清理进程并在 `output/acceptance/` 写出 `summary.md`、`summary.json`、`example_flowhmr.glb`、截图与全部日志。失败时脚本以非零退出码结束并清理子进程。
+脚本依次执行：环境与构建检查、fixtures 与三套单元测试（`pytest`、`cargo test`、`pnpm test`）、随机空闲端口启动 Rust 外壳与真实 Worker、真实 Shell 与 Worker Playwright 闭环（上传 `example.mp4`、五个 Stage 进度、three.js 预览、下载 `example_flowhmr.glb`）、Run 产物与日志校验、GLB 结构检查、Khronos glTF-Validator、Blender 5.3 无头回读（52 骨骼 / 6890 顶点 / 蒙皮 / `motion` / 逐帧误差 < 1e-5 m）与无头渲染截图，最后清理进程并在 `output/acceptance/` 写出 `summary.md`、`summary.json`、`example_flowhmr.glb`、截图与全部日志。失败时脚本以非零退出码结束并清理子进程。
 
 常用单项命令：
 
@@ -99,7 +99,7 @@ Shell 启动后拉起 Worker 并加载 Engine（本机实测约 11 秒，契约�
 python3 docs/spec/fixtures/validate.py
 ```
 
-真实后端 Playwright 用例单独运行时需先启动 Shell，再执行：
+真实 Shell 与 Worker Playwright 用例单独运行时需先启动 Shell，再执行：
 
 ```bash
 cd web
@@ -134,7 +134,7 @@ mocap_studio/
 ├── output/                  gitignored；Run 产物、SQLite、日志与 output/acceptance/
 ├── worker/                  Python Worker、协议、Engine 适配与 worker/glb 导出器
 ├── server/                  Rust 外壳（axum API、SQLite、队列与 Worker 监督）
-├── web/                     React 前端（src/、e2e/ 假后端与真实后端用例）
+├── web/                     React 前端（src/、e2e/ 假 API 与真实服务用例）
 ├── scripts/                 provision.py、smoke.py、acceptance.sh 与验收检查工具
 ├── tests/                   Python 单测、GLB 读取/LBS 参考、Khronos 校验封装
 ├── docs/                    契约 spec/、决策 adr/、协作 agents/、setup.md 与规范
@@ -149,7 +149,7 @@ mocap_studio/
 
 ### 首次启动等待与模型加载
 
-Shell 启动后 Worker 加载 FlowHMR、SAM-3D-Body、YOLO26m 与 SMPL-H，期间 `worker.state = "starting"`，页面显示“推理服务尚未就绪”并禁用上传。本机实测加载约 11 秒、峰值显存约 10 GiB；契约等待上限为 300 秒。加载失败时 `last_error.code = "engine_load_failed"`，原因写入 `output/worker.log` 与 `output/shell.log`。
+Shell 启动后 Worker 加载 FlowHMR、SAM-3D-Body、YOLO26m 与 SMPL-H，期间 `worker.state = "starting"`，页面显示“推理服务尚未就绪”并禁用上传。本机实测加载约 11 秒、峰值显存约 10 GiB；契约等待上限为 300 秒。加载失败时 `last_error.code = "engine_load_failed"`，Shell 保留同一 Worker 进程并按退避重试 `load`，原因写入 `output/worker.log` 与 `output/shell.log`。
 
 ### 上传返回 worker_unavailable
 
@@ -173,7 +173,7 @@ Worker 在 `load` 时按冻结契约 §1.3 解析：`engine/flowhmr/ckpts/pi4/mo
 
 ### 端口占用与清理
 
-Shell 默认监听 `127.0.0.1:8787`，用 `MOCAP_BIND` 覆盖；Vite 开发服务器固定 5173；假后端 e2e 占用 8787 与 5173，真实后端 e2e 由 `scripts/acceptance.sh` 使用随机空闲端口。终态 Run 在网页删除，或调用 `DELETE /api/runs/<id>`；重建运行时可删除 `engine/`（约 15 GB）后重跑 provision，`~/.cache/uv` 保留依赖缓存。
+Shell 默认监听 `127.0.0.1:8787`，用 `MOCAP_BIND` 覆盖；Vite 开发服务器固定 5173；假 API e2e 占用 8787 与 5173，真实服务 e2e 由 `scripts/acceptance.sh` 使用随机空闲端口。终态 Run 在网页删除，或调用 `DELETE /api/runs/<id>`；重建运行时可删除 `engine/`（约 15 GB）后重跑 provision，`~/.cache/uv` 保留依赖缓存。
 
 ### 验收中的 Blender 目视确认
 

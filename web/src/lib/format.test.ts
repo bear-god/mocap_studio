@@ -26,7 +26,7 @@ describe('时间与耗时展示', () => {
     expect(formatDurationMs(-1)).toBe('—');
   });
 
-  it('任务耗时优先使用 duration_ms，运行中显示已运行时间', () => {
+  it('Run 耗时优先使用 duration_ms，运行中显示已运行时间', () => {
     const startedAt = '2026-12-05T15:38:06.100Z';
     const now = Date.parse(startedAt) + 12500;
 

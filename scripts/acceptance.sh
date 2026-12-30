@@ -194,7 +194,6 @@ MOCAP_WORKER_PYTHON="$ENGINE_PY" \
 MOCAP_OUTPUT_DIR="$RUNTIME_DIR" \
 MOCAP_WEB_DIST="$REPO_ROOT/web/dist" \
 MOCAP_BIND="127.0.0.1:$PORT" \
-MOCAP_REPO_ROOT="$REPO_ROOT" \
 RUST_LOG=info \
   "$SERVER_BIN" >"$LOG_DIR/server.stdout.log" 2>&1 &
 SERVER_PID=$!
@@ -210,18 +209,28 @@ while [ "$(date +%s)" -lt "$deadline" ]; do
   health="$(curl -sf "http://127.0.0.1:$PORT/api/health" 2>/dev/null || true)"
   if [ -n "$health" ]; then
     printf '%s\n' "$health" >"$ARTIFACT_DIR/health.json"
-    state="$(printf '%s' "$health" | python3 -c '
+    if state="$(printf '%s' "$health" | python3 -c '
 import json, sys
+from worker.protocol import CAMERA_BACKENDS
 payload = json.load(sys.stdin)
 worker = payload["worker"]
 error = worker.get("last_error")
 code = error.get("code") if isinstance(error, dict) else None
-print(payload["status"], worker["state"], worker.get("camera_backend"), code)
-')"
-    echo "[acceptance] health: $state"
-    if [ "$state" = "ok ready static None" ]; then
+backend = worker.get("camera_backend")
+print(payload["status"], worker["state"], backend, code)
+ok = (
+    payload["status"] == "ok"
+    and worker["state"] == "ready"
+    and backend in CAMERA_BACKENDS
+    and code is None
+)
+raise SystemExit(0 if ok else 1)
+')"; then
+      echo "[acceptance] health: $state"
       ready=1
       break
+    else
+      echo "[acceptance] health: $state"
     fi
   fi
   sleep 2
@@ -233,7 +242,7 @@ if [ "$ready" != "1" ]; then
 fi
 SERVER_READY_EPOCH="$(python3 -c 'import time; print(f"{time.time():.3f}")')"
 
-step "4/8 Run real-backend Playwright e2e loop"
+step "4/8 Run real Shell and Worker Playwright e2e loop"
 
 if ! (
   cd "$REPO_ROOT/web"
@@ -262,6 +271,7 @@ run_logged "$LOG_DIR/artifacts-check.log" \
   "$VENV_PY" scripts/acceptance_check.py artifacts \
   "$RUNTIME_DIR" "$RUN_ID" "$EXAMPLE_VIDEO" "$ARTIFACT_DIR/example_flowhmr.glb" \
   --api-json "$ARTIFACT_DIR/run-api.json" \
+  --health-json "$ARTIFACT_DIR/health.json" \
   --json-out "$ARTIFACT_DIR/artifacts-check.json"
 
 step "6/8 Validate GLB structure and Khronos glTF-Validator"
@@ -390,6 +400,30 @@ structure = read_json(artifact_dir / "glb-structure.json")
 blender = read_json(artifact_dir / "blender-validation.json")
 reference = read_json(artifact_dir / "blender-reference.json")
 health = read_json(artifact_dir / "health.json")
+expected_backend = health["worker"].get("camera_backend")
+if run_summary["camera_backend"] != expected_backend:
+    raise SystemExit(
+        f"[acceptance] FAILED: run camera_backend {run_summary['camera_backend']!r} "
+        f"does not match health {expected_backend!r}"
+    )
+if (artifacts.get("api") or {}).get("camera_backend") != expected_backend:
+    raise SystemExit(
+        f"[acceptance] FAILED: API camera_backend "
+        f"{(artifacts.get('api') or {}).get('camera_backend')!r} does not match health "
+        f"{expected_backend!r}"
+    )
+if expected_backend == "static":
+    camera_gap = (
+        "camera backend resolved to static: Pi4 weight is absent from "
+        "engine/flowhmr/ckpts/pi4 and pycolmap is not importable; map.md mentions vggt, "
+        "frozen contract section 1.3 resolves pi4 -> simplevo -> static and the worker "
+        "implements the frozen contract."
+    )
+else:
+    camera_gap = (
+        f"camera backend resolved to {expected_backend} via frozen contract section 1.3 "
+        "resolution order pi4 -> simplevo -> static."
+    )
 
 shell_log = (runtime_dir / "shell.log").read_text(encoding="utf-8")
 stamp = re.compile(r"^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d+Z)")
@@ -538,7 +572,7 @@ summary = {
         "runtime_dir": str(runtime_dir.resolve()),
     },
     "gaps": [
-        "camera backend resolved to static: Pi4 weight is absent from engine/flowhmr/ckpts/pi4 and pycolmap is not importable; map.md mentions vggt, frozen contract section 1.3 resolves pi4 -> simplevo -> static and the worker implements the frozen contract.",
+        camera_gap,
         "headless Blender renders were produced at frames 0, 75 and 150; manual human visual confirmation in the Blender GUI remains outstanding.",
     ],
 }

@@ -49,7 +49,6 @@ Shell 与 Worker 的启动契约以[接口契约 §1.4](./spec/v1-contracts.md#1
 | `MOCAP_DB_PATH` | `<MOCAP_OUTPUT_DIR>/mocap.db` | Shell | SQLite 文件 |
 | `MOCAP_BIND` | `127.0.0.1:8787` | Shell | HTTP 监听地址，默认仅监听回环地址 |
 | `MOCAP_WEB_DIST` | `$(pwd)/web/dist` | Shell | 前端构建产物；缺失时 API 仍可用但不提供页面 |
-| `MOCAP_REPO_ROOT` | 自动解析 | Shell | 可选覆盖；测试用临时目录时指定 |
 
 启动命令见[根 README 快速开始](../README.md#快速开始)。`MOCAP_WORKER_PYTHON` 或 `MOCAP_ENGINE_ROOT` 缺失时，Shell 启动成功但 `worker.state = "unavailable"`、`worker.last_error.code = "worker_config_missing"`，上传返回 `503 worker_unavailable`。
 

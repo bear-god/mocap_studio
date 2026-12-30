@@ -24,7 +24,6 @@ cargo run
 | `MOCAP_DB_PATH` | `<MOCAP_OUTPUT_DIR>/mocap.db` | SQLite 文件 |
 | `MOCAP_BIND` | `127.0.0.1:8787` | HTTP 监听地址 |
 | `MOCAP_WEB_DIST` | `<repo>/web/dist` | 前端构建产物；缺失时仅不挂载静态站点，API 照常工作 |
-| `MOCAP_REPO_ROOT` | 自动解析 | 可选覆盖；作为 Worker 启动时的 `cwd`，测试用临时目录时使用 |
 | `RUST_LOG` | `info` | tracing 级别过滤；日志同时写入 stderr 与 `<MOCAP_OUTPUT_DIR>/shell.log` |
 
 仓库根默认从可执行文件位置、当前目录或编译期 `CARGO_MANIFEST_DIR` 推断（寻找 `server/Cargo.toml`）。Worker 固定以 `cwd = 仓库根目录`、`argv = [$MOCAP_WORKER_PYTHON, "-m", "worker.main"]` 启动，环境继承并附加 `MOCAP_ENGINE_ROOT` 与 `MOCAP_OUTPUT_DIR`。
@@ -36,7 +35,7 @@ cargo run
 | `src/main.rs` | 二进制入口，加载配置、等待信号并优雅关闭 |
 | `src/config.rs` | 环境变量解析、固定超时/上限常量 |
 | `src/api.rs` | axum 路由、multipart 流式上传、产物下载/预览、静态站点与 CORS/超时/大小限制 |
-| `src/orchestrator.rs` | 单任务协调器：串行队列、Run 状态机、Worker 握手/心跳/超时/退避与恢复 |
+| `src/orchestrator.rs` | 单 Run 协调器：串行队列、Run 状态机、Worker 握手/心跳/超时/退避与恢复 |
 | `src/worker.rs` | 子进程拉起、stdio JSON-lines 行读取（1 MiB 上限）、信号与退出信息 |
 | `src/protocol.rs` | v1 协议命令/事件编解码与 `protocol_version` 校验 |
 | `src/db.rs` | sqlx SQLite 连接、PRAGMA、迁移、状态迁移事务与查询投影 |
@@ -50,9 +49,9 @@ cargo run
 - 上传在读取请求体之前先检查 Worker 状态；流式写入 `input.<ext>.part`，同时计算 sha256，完成后 fsync 再原子 rename 为 `input.<ext>`，失败会删除半成品目录。
 - 写事务使用 `BEGIN IMMEDIATE`，读详情/列表使用读快照事务；连接建立时启用 WAL、外键、`busy_timeout=5000` 与 `synchronous=NORMAL`。
 - 派发到 Worker 前不持有数据库事务；`done` 成功时校验 `motion.glb` / `motion.npz` 的文件存在性、大小与 sha256，与状态/元数据不一致则按 `artifact_missing` 失败并重启 Worker。
-- 监督时序（默认值）：就绪 300 s、空闲 ping 15 s / pong 10 s、派发首 Stage 120 s、取消确认 30 s、关闭 10 s → SIGTERM → 2 s → SIGKILL、崩溃退避 1/2/4/8/16/30 s，之后每 60 s 重试。测试通过 `Config::timeouts` 缩短这些时间。
+- 监督时序（默认值）：就绪 300 s、空闲 ping 15 s / pong 10 s、派发首 Stage 120 s、取消确认 30 s、关闭 10 s → SIGTERM → 2 s → SIGKILL、崩溃退避 1/2/4/8/16/30 s，之后每 60 s 重试。非致命 `engine_load_failed` 保留同一 Worker 进程并按退避重试 `load`。测试通过 `Config::timeouts` 缩短这些时间。
 - 启动时先执行 §8.7 恢复扫描（`queued` / `running` → `failed{server_restarted}`）并重写对应 `meta.json`，再拉起 Worker。
-- 坏 JSON/未知事件类型的 Worker stdout 行会记录到 `shell.log` 并忽略；超过 1 MiB 的行或协议乱序视为协议错误。
+- 坏 JSON/未知事件类型的 Worker stdout 行会记录到 `shell.log` 并忽略；超过 1 MiB 的行或阶段乱序视为协议错误；重复或迟到的 Stage 事件按取 max、保留最新 message 合并，已终态 Run 的 Stage 事件忽略并记日志。
 
 ## 依赖与 crates 镜像
 

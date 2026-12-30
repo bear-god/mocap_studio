@@ -73,6 +73,7 @@ struct Orchestrator {
     restarts: u64,
     last_error: Option<ErrorBody>,
     next_spawn_at: Option<Instant>,
+    load_retry_at: Option<Instant>,
     shutting_down: Option<ShutdownState>,
 }
 
@@ -94,6 +95,7 @@ impl Orchestrator {
             restarts: 0,
             last_error: None,
             next_spawn_at: None,
+            load_retry_at: None,
             shutting_down: None,
         }
     }
@@ -133,6 +135,7 @@ impl Orchestrator {
             return best;
         }
         consider(self.next_spawn_at);
+        consider(self.load_retry_at);
         consider(self.ready_deadline);
         if let Some(pending) = self.ping_pending.as_ref() {
             consider(Some(pending.deadline));
@@ -167,6 +170,7 @@ impl Orchestrator {
                 self.ready_deadline = Some(Instant::now() + self.timeouts().ready);
                 self.ping_next_at = None;
                 self.ping_pending = None;
+                self.load_retry_at = None;
                 self.worker_status.state = WorkerState::Starting;
                 self.worker_status.protocol_version = None;
                 self.worker_status.worker_version = None;
@@ -215,20 +219,14 @@ impl Orchestrator {
         error: ErrorBody,
         worker_rx: &mut Option<mpsc::UnboundedReceiver<WorkerMsg>>,
     ) {
-        self.consecutive_failures += 1;
+        let delay = self.next_failure_delay();
         self.restarts += 1;
-        let index = self.consecutive_failures as usize;
-        let backoff = &self.state.config.timeouts.backoff;
-        let delay = if index <= backoff.len() {
-            backoff[index - 1]
-        } else {
-            self.state.config.timeouts.unavailable_retry
-        };
         self.last_error = Some(error.clone());
         self.ready_deadline = None;
         self.load_cmd_id = None;
         self.ping_next_at = None;
         self.ping_pending = None;
+        self.load_retry_at = None;
         self.worker_handle = None;
         *worker_rx = None;
         self.worker_status = WorkerStatus {
@@ -251,6 +249,43 @@ impl Orchestrator {
         );
     }
 
+    fn next_failure_delay(&mut self) -> Duration {
+        self.consecutive_failures += 1;
+        let index = self.consecutive_failures as usize;
+        let timeouts = &self.state.config.timeouts;
+        if index <= timeouts.backoff.len() {
+            timeouts.backoff[index - 1]
+        } else {
+            timeouts.unavailable_retry
+        }
+    }
+
+    async fn schedule_load_retry(&mut self, error: ErrorBody) {
+        let delay = self.next_failure_delay();
+        let code = error.code.clone();
+        self.last_error = Some(error.clone());
+        self.ready_deadline = None;
+        self.load_cmd_id = None;
+        self.ping_next_at = None;
+        self.ping_pending = None;
+        self.load_retry_at = Some(Instant::now() + delay);
+        self.worker_status.state = WorkerState::Unavailable;
+        self.worker_status.protocol_version = None;
+        self.worker_status.worker_version = None;
+        self.worker_status.camera_backend = None;
+        self.worker_status.device = None;
+        self.worker_status.detector = Some(DEFAULT_DETECTOR.to_string());
+        self.worker_status.restarts = self.restarts;
+        self.worker_status.last_error = Some(error);
+        self.publish_worker().await;
+        tracing::warn!(
+            code = %code,
+            delay_ms = delay.as_millis() as u64,
+            consecutive_failures = self.consecutive_failures,
+            "worker load failed; retrying load on same worker"
+        );
+    }
+
     async fn terminate_worker_for_restart(
         &mut self,
         last_error: ErrorBody,
@@ -261,6 +296,7 @@ impl Orchestrator {
         self.load_cmd_id = None;
         self.ping_next_at = None;
         self.ping_pending = None;
+        self.load_retry_at = None;
         self.worker_status.state = WorkerState::Unavailable;
         self.worker_status.protocol_version = None;
         self.worker_status.worker_version = None;
@@ -495,6 +531,7 @@ impl Orchestrator {
             return true;
         }
         self.next_spawn_at = None;
+        self.load_retry_at = None;
         self.ready_deadline = None;
         self.load_cmd_id = None;
         self.ping_next_at = None;
@@ -732,6 +769,7 @@ impl Orchestrator {
                 }
                 self.load_cmd_id = None;
                 self.ready_deadline = None;
+                self.load_retry_at = None;
                 self.ping_pending = None;
                 self.consecutive_failures = 0;
                 self.last_error = None;
@@ -871,6 +909,8 @@ impl Orchestrator {
             let active = self.active.as_ref().unwrap();
             (active.last_stage_idx, active.completed_upto)
         };
+        let late_event = last_idx.is_some_and(|last| idx < last);
+        let duplicate_completed = last_idx.is_some_and(|last| idx == last && last < completed_upto);
         match last_idx {
             None => {
                 if idx != 0 {
@@ -888,23 +928,7 @@ impl Orchestrator {
                 }
             }
             Some(last) => {
-                if idx < last {
-                    self.protocol_violation("Stage events arrived out of order", worker_rx)
-                        .await;
-                    return;
-                }
-                if idx == last {
-                    if last < completed_upto
-                        && !(status == StageEventStatus::Completed && progress == 100)
-                    {
-                        self.protocol_violation(
-                            "Stage event arrived after stage completed",
-                            worker_rx,
-                        )
-                        .await;
-                        return;
-                    }
-                } else if idx == last + 1 {
+                if idx == last + 1 {
                     if completed_upto < idx {
                         self.protocol_violation(
                             "Stage events skipped a stage or arrived before the previous stage completed",
@@ -921,12 +945,21 @@ impl Orchestrator {
                         .await;
                         return;
                     }
-                } else {
+                } else if idx > last + 1 {
                     self.protocol_violation("Stage events skipped a stage", worker_rx)
                         .await;
                     return;
                 }
             }
+        }
+        if late_event || duplicate_completed {
+            tracing::warn!(
+                run_id = %run_id,
+                stage = stage.as_str(),
+                status = ?status,
+                progress,
+                "merging duplicate or late stage event"
+            );
         }
         let now = now_timestamp();
         let db_status = match status {
@@ -959,9 +992,11 @@ impl Orchestrator {
         }
         if let Some(active) = self.active.as_mut() {
             active.first_stage_seen = true;
-            active.last_stage_idx = Some(idx);
-            if status == StageEventStatus::Completed {
-                active.completed_upto = active.completed_upto.max(idx + 1);
+            if !late_event {
+                active.last_stage_idx = Some(idx);
+                if status == StageEventStatus::Completed {
+                    active.completed_upto = active.completed_upto.max(idx + 1);
+                }
             }
         }
     }
@@ -1300,9 +1335,16 @@ impl Orchestrator {
             return;
         }
         if load_matches {
+            if self.shutting_down.is_some() {
+                tracing::info!(
+                    code = %code,
+                    message = %message,
+                    "ignoring load error during shutdown"
+                );
+                return;
+            }
             tracing::error!(code = %code, message = %message, "worker failed to load engine");
-            self.terminate_worker_for_restart(event_error, worker_rx)
-                .await;
+            self.schedule_load_retry(event_error).await;
             return;
         }
         if run_matches {
@@ -1528,6 +1570,42 @@ impl Orchestrator {
                 self.next_spawn_at = None;
                 self.spawn_worker(worker_rx).await;
                 return true;
+            }
+        }
+        if let Some(deadline) = self.load_retry_at {
+            if now >= deadline && self.shutting_down.is_none() {
+                self.load_retry_at = None;
+                if self.worker_handle.is_some()
+                    && self.worker_status.state != WorkerState::Ready
+                    && self.active.is_none()
+                {
+                    let cmd_id = self.next_cmd_id();
+                    self.load_cmd_id = Some(cmd_id.clone());
+                    self.ready_deadline = Some(now + self.timeouts().ready);
+                    self.worker_status.state = WorkerState::Starting;
+                    self.publish_worker().await;
+                    let send_result = match self.worker_handle.as_mut() {
+                        Some(handle) => {
+                            handle
+                                .send_command(&Command::Load {
+                                    protocol_version: PROTOCOL_VERSION,
+                                    cmd_id,
+                                })
+                                .await
+                        }
+                        None => Ok(()),
+                    };
+                    if let Err(err) = send_result {
+                        let message = format!("Failed to send retry load command to worker: {err}");
+                        tracing::error!(
+                            error = %err,
+                            "failed to send retry load command to worker"
+                        );
+                        let error = ErrorBody::new("worker_crashed", message);
+                        self.terminate_worker_for_restart(error, worker_rx).await;
+                    }
+                    return true;
+                }
             }
         }
         true

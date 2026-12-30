@@ -162,6 +162,10 @@ class FakeWorker:
     def handle_load(self, cmd_id):
         behavior = load_behavior()
         self.behavior = behavior
+        pid_record = behavior.get("record_load_pid")
+        if pid_record:
+            with open(os.path.join(os.getcwd(), pid_record), "a", encoding="utf-8") as handle:
+                handle.write(f"{os.getpid()}\n")
         mode = behavior.get("mode", "success")
         delay = int(behavior.get("ready_delay_ms", 0))
         if delay:
@@ -224,6 +228,27 @@ class FakeWorker:
             glb = make_glb(run_id)
             npz = make_npz(run_id)
             emit_success_stages(run_id, behavior, glb_bytes=glb)
+            write_atomic(os.path.join(output_dir, "motion.npz"), npz)
+            write_atomic(os.path.join(output_dir, "motion.glb"), glb)
+            self.write_log(run_id, output_dir, "end status=succeeded", started)
+            self.send_done_succeeded(run_id, len(glb), sha256_bytes(glb), len(npz), sha256_bytes(npz), started)
+            return None
+        if mode == "duplicate_stages":
+            glb = make_glb(run_id)
+            npz = make_npz(run_id)
+            emit_stage(run_id, "detection", "running", 0, "Starting bbox extraction")
+            emit_stage(run_id, "detection", "completed", 100, "Bbox done")
+            emit_stage(run_id, "detection", "running", 40, "Duplicate detection replay")
+            emit_stage(run_id, "camera", "running", 0, "Preparing camera")
+            emit_stage(run_id, "camera", "completed", 100, "camera ready")
+            emit_stage(run_id, "camera", "running", 25, "Duplicate camera replay")
+            emit_stage(run_id, "detection", "completed", 100, "Late detection event")
+            emit_stage(run_id, "feature_extract", "running", 0, "Starting SAM extraction")
+            emit_stage(run_id, "feature_extract", "completed", 100, "SAM done")
+            emit_stage(run_id, "generation", "running", 0, "Starting generation")
+            emit_stage(run_id, "generation", "completed", 100, "Generation complete")
+            emit_stage(run_id, "glb_export", "running", 0, "Exporting GLB")
+            emit_stage(run_id, "glb_export", "completed", 100, f"GLB written ({len(glb)} bytes)")
             write_atomic(os.path.join(output_dir, "motion.npz"), npz)
             write_atomic(os.path.join(output_dir, "motion.glb"), glb)
             self.write_log(run_id, output_dir, "end status=succeeded", started)

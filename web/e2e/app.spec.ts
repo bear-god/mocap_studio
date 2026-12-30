@@ -110,10 +110,10 @@ test('上传、进度、完成、预览与下载形成完整闭环', async ({ pa
   await page.goto('/');
 
   const library = page.getByRole('region', { name: '产物库' });
-  const detail = page.getByRole('region', { name: '任务详情' });
+  const detail = page.getByRole('region', { name: 'Run 详情' });
 
   await expect(page.getByRole('heading', { name: '视频动作捕捉' })).toBeVisible();
-  await expect(library.getByText('还没有任务，上传一段视频开始转换。')).toBeVisible();
+  await expect(library.getByText('还没有 Run，上传一段视频开始转换。')).toBeVisible();
   await expect(page.getByLabel('选择视频文件')).toBeEnabled();
 
   await page.getByLabel('选择视频文件').setInputFiles({
@@ -144,8 +144,8 @@ test('上传、进度、完成、预览与下载形成完整闭环', async ({ pa
   await putRun(makeRunning(runId, 'example.mp4', 'example'));
   await expect(detail.getByText('运行中').first()).toBeVisible();
   await expect(detail.getByText('总进度 70%')).toBeVisible();
-  await expect(detail.getByRole('button', { name: '取消任务 example.mp4' })).toBeEnabled();
-  await expect(library.getByRole('button', { name: '取消任务 example.mp4' })).toBeVisible();
+  await expect(detail.getByRole('button', { name: '取消 Run example.mp4' })).toBeEnabled();
+  await expect(library.getByRole('button', { name: '取消 Run example.mp4' })).toBeVisible();
 
   const detailBefore = await countRequests('GET', `/api/runs/${runId}`);
   const listBefore = await countRequests('GET', '/api/runs?limit=50');
@@ -186,7 +186,7 @@ test('产物库展示阶段进度、失败文案与取消流程', async ({ page 
   await page.goto('/');
 
   const library = page.getByRole('region', { name: '产物库' });
-  const detail = page.getByRole('region', { name: '任务详情' });
+  const detail = page.getByRole('region', { name: 'Run 详情' });
 
   await expect(library.getByText('共 3 个')).toBeVisible();
   await expect(library.locator('li', { hasText: 'dance.mp4' })).toBeVisible();
@@ -217,14 +217,14 @@ test('产物库展示阶段进度、失败文案与取消流程', async ({ page 
   await detail.getByText('详情/排障').click();
   await expect(detail.getByText('RuntimeError: CUDA out of memory')).toBeVisible();
   await expect(detail.getByRole('link', { name: /下载 GLB/ })).toHaveCount(0);
-  await expect(detail.getByText('任务失败，暂无可用预览')).toBeVisible();
+  await expect(detail.getByText('Run 失败，暂无可用预览')).toBeVisible();
 
   await library
     .locator('li', { hasText: 'dance.mp4' })
     .locator('button[aria-pressed]')
     .click();
   await expect(detail.getByRole('heading', { name: 'dance.mp4' })).toBeVisible();
-  const cancelButton = detail.getByRole('button', { name: '取消任务 dance.mp4' });
+  const cancelButton = detail.getByRole('button', { name: '取消 Run dance.mp4' });
   await expect(cancelButton).toBeEnabled();
   await cancelButton.click();
   await expect(cancelButton).toBeDisabled();
@@ -237,25 +237,25 @@ test('产物库展示阶段进度、失败文案与取消流程', async ({ page 
       return run.cancel_requested;
     })
     .toBe(true);
-  const listCancelButton = library.getByRole('button', { name: '取消任务 dance.mp4' });
+  const listCancelButton = library.getByRole('button', { name: '取消 Run dance.mp4' });
   await expect(listCancelButton).toBeDisabled();
   await expect(listCancelButton).toHaveText('取消中…');
 
   await putRun(makeCancelled(RUNNING_ID, 'dance.mp4', 'dance'));
   await expect(detail.getByText('已取消').first()).toBeVisible();
-  await expect(detail.getByText('任务已取消，未生成产物。')).toBeVisible();
-  await expect(detail.getByRole('button', { name: /取消任务/ })).toHaveCount(0);
+  await expect(detail.getByText('Run 已取消，未生成产物。')).toBeVisible();
+  await expect(detail.getByRole('button', { name: /取消 Run/ })).toHaveCount(0);
   await expect(detail.getByRole('alert')).toHaveCount(0);
 
   const cancelledRow = library.locator('li', { hasText: 'dance.mp4' });
-  await expect(cancelledRow.getByRole('button', { name: /取消任务/ })).toHaveCount(0);
-  await expect(cancelledRow.getByRole('button', { name: '删除任务 dance.mp4' })).toBeVisible();
+  await expect(cancelledRow.getByRole('button', { name: /取消 Run/ })).toHaveCount(0);
+  await expect(cancelledRow.getByRole('button', { name: '删除 Run dance.mp4' })).toBeVisible();
 
   expect(tracker.pageErrors).toEqual([]);
   expect(tracker.errors).toEqual([]);
 });
 
-test('产物库支持重新下载、删除终态任务并提示 409', async ({ page }) => {
+test('产物库支持重新下载、删除终态 Run 并提示 409', async ({ page }) => {
   await resetServer({
     deleteErrors: {
       [FAILED_ID]: { status: 409, code: 'run_active', message: 'Run is still active' },
@@ -264,12 +264,12 @@ test('产物库支持重新下载、删除终态任务并提示 409', async ({ p
   await page.goto('/');
 
   const library = page.getByRole('region', { name: '产物库' });
-  const detail = page.getByRole('region', { name: '任务详情' });
+  const detail = page.getByRole('region', { name: 'Run 详情' });
   await expect(library.getByText('共 3 个')).toBeVisible();
 
   const runningRow = library.locator('li', { hasText: 'dance.mp4' });
-  await expect(runningRow.getByRole('button', { name: '删除任务 dance.mp4' })).toHaveCount(0);
-  await expect(runningRow.getByRole('button', { name: '取消任务 dance.mp4' })).toBeVisible();
+  await expect(runningRow.getByRole('button', { name: '删除 Run dance.mp4' })).toHaveCount(0);
+  await expect(runningRow.getByRole('button', { name: '取消 Run dance.mp4' })).toBeVisible();
 
   const succeededRow = library.locator('li', { hasText: 'example.mp4' });
   const listDownload = succeededRow.getByRole('link', { name: /下载 GLB/ });
@@ -278,8 +278,8 @@ test('产物库支持重新下载、删除终态任务并提示 409', async ({ p
   expect(download.suggestedFilename()).toBe('example_flowhmr.glb');
 
   const failedRow = library.locator('li', { hasText: 'broken.mov' });
-  await failedRow.getByRole('button', { name: '删除任务 broken.mov' }).click();
-  const dialog = page.getByRole('dialog', { name: '确认删除任务？' });
+  await failedRow.getByRole('button', { name: '删除 Run broken.mov' }).click();
+  const dialog = page.getByRole('dialog', { name: '确认删除 Run？' });
   await expect(dialog).toBeVisible();
   await expect(dialog.getByText(/broken\.mov/)).toBeVisible();
   await dialog.getByRole('button', { name: '确认删除' }).click();
@@ -294,14 +294,14 @@ test('产物库支持重新下载、删除终态任务并提示 409', async ({ p
   await failedRow.locator('button[aria-pressed]').click();
   await expect(detail.getByRole('heading', { name: 'broken.mov' })).toBeVisible();
   await configure({ deleteErrors: {} });
-  await failedRow.getByRole('button', { name: '删除任务 broken.mov' }).click();
+  await failedRow.getByRole('button', { name: '删除 Run broken.mov' }).click();
   await expect(dialog).toBeVisible();
   await dialog.getByRole('button', { name: '确认删除' }).click();
   await expect(failedRow).toHaveCount(0);
   await expect(library.getByText('共 2 个')).toBeVisible();
-  await expect(detail.getByText('从产物库选择任务，或上传新视频开始转换。')).toBeVisible();
+  await expect(detail.getByText('从产物库选择 Run，或上传新视频开始转换。')).toBeVisible();
 
-  await succeededRow.getByRole('button', { name: '删除任务 example.mp4' }).click();
+  await succeededRow.getByRole('button', { name: '删除 Run example.mp4' }).click();
   await dialog.getByRole('button', { name: '确认删除' }).click();
   await expect(succeededRow).toHaveCount(0);
   await expect(library.getByText('共 1 个')).toBeVisible();
@@ -310,29 +310,29 @@ test('产物库支持重新下载、删除终态任务并提示 409', async ({ p
   expect(unexpectedConsoleErrors(tracker.errors)).toEqual([]);
 });
 
-test('推理服务降级时显示顶部横幅并禁用上传', async ({ page }) => {
+test('Worker 降级时显示顶部横幅并禁用上传', async ({ page }) => {
   await resetServer({ health: 'degraded' });
   await page.goto('/');
 
   const banner = page.getByRole('alert').filter({ hasText: '推理服务尚未就绪，请稍后重试' });
   await expect(banner).toBeVisible();
   await expect(
-    banner.getByText('推理服务正在启动并加载模型（约 1–3 分钟），期间无法上传视频。'),
+    banner.getByText('Worker 正在启动并加载模型（约 1–3 分钟），期间无法上传视频。'),
   ).toBeVisible();
   await expect(page.getByLabel('选择视频文件')).toBeDisabled();
   await expect(page.getByRole('button', { name: '选择视频', exact: true })).toBeDisabled();
-  await expect(page.getByText('推理服务尚未就绪，暂时无法上传')).toBeVisible();
+  await expect(page.getByText('Worker 尚未就绪，暂时无法上传')).toBeVisible();
   await expect(page.getByRole('region', { name: '产物库' }).getByText('共 3 个')).toBeVisible();
 
   expect(tracker.pageErrors).toEqual([]);
   expect(tracker.errors).toEqual([]);
 });
 
-test('健康检查不可用时显示后端不可达并禁用上传', async ({ page }) => {
+test('健康检查不可用时显示 Shell 不可达并禁用上传', async ({ page }) => {
   await resetServer({ health: 'unreachable' });
   await page.goto('/');
 
-  const banner = page.getByRole('alert').filter({ hasText: '后端不可达' });
+  const banner = page.getByRole('alert').filter({ hasText: 'Shell 不可达' });
   await expect(banner).toBeVisible();
   await expect(page.getByLabel('选择视频文件')).toBeDisabled();
   await expect(page.getByRole('button', { name: '选择视频', exact: true })).toBeDisabled();
@@ -416,7 +416,7 @@ test('上传失败与格式校验显示中文提示，拖拽可上传', async ({
     page.getByRole('region', { name: '产物库' }).locator('li', { hasText: 'dropped.mov' }),
   ).toBeVisible();
   await expect(
-    page.getByRole('region', { name: '任务详情' }).getByRole('heading', { name: 'dropped.mov' }),
+    page.getByRole('region', { name: 'Run 详情' }).getByRole('heading', { name: 'dropped.mov' }),
   ).toBeVisible();
 
   expect(tracker.pageErrors).toEqual([]);
@@ -434,7 +434,7 @@ test('预览产物缺失时显示可读中文提示', async ({ page }) => {
     .locator('li', { hasText: 'example.mp4' })
     .locator('button[aria-pressed]')
     .click();
-  const detail = page.getByRole('region', { name: '任务详情' });
+  const detail = page.getByRole('region', { name: 'Run 详情' });
   await expect(detail.getByRole('heading', { name: 'example.mp4' })).toBeVisible();
   await expect(detail.getByRole('alert')).toHaveText('产物文件缺失，请重新转换');
 

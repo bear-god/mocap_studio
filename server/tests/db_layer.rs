@@ -207,6 +207,315 @@ async fn stage_progress_is_monotonic_and_uses_contract_formula() {
 }
 
 #[tokio::test]
+async fn duplicate_and_late_stage_updates_merge_without_regressing() {
+    let dir = tempdir().unwrap();
+    let db = Db::connect_and_migrate(&dir.path().join("mocap.db"))
+        .await
+        .unwrap();
+    let id = uuid4(1);
+    db.insert_run(&new_run(
+        &id,
+        "2026-12-05T15:35:10.000Z",
+        "example.mp4",
+        "example",
+        "mp4",
+    ))
+    .await
+    .unwrap();
+    assert!(db
+        .mark_running(
+            &id,
+            "2026-12-05T15:35:11.000Z",
+            Some("static"),
+            Some("0.1.0")
+        )
+        .await
+        .unwrap());
+    for (stage, status, progress, message, now) in [
+        (
+            StageName::Detection,
+            StageStatus::Running,
+            0,
+            "Starting bbox extraction",
+            "2026-12-05T15:35:12.000Z",
+        ),
+        (
+            StageName::Detection,
+            StageStatus::Completed,
+            100,
+            "Bbox done",
+            "2026-12-05T15:35:19.000Z",
+        ),
+        (
+            StageName::Camera,
+            StageStatus::Running,
+            0,
+            "Preparing camera",
+            "2026-12-05T15:35:19.100Z",
+        ),
+        (
+            StageName::Camera,
+            StageStatus::Completed,
+            100,
+            "camera ready",
+            "2026-12-05T15:35:22.000Z",
+        ),
+        (
+            StageName::Generation,
+            StageStatus::Running,
+            50,
+            "ODE sampling done, exporting",
+            "2026-12-05T15:35:30.000Z",
+        ),
+    ] {
+        db.apply_stage(StageUpdate {
+            run_id: id.clone(),
+            stage,
+            status,
+            progress,
+            message: message.into(),
+            now: now.into(),
+        })
+        .await
+        .unwrap();
+    }
+
+    db.apply_stage(StageUpdate {
+        run_id: id.clone(),
+        stage: StageName::Detection,
+        status: StageStatus::Running,
+        progress: 40,
+        message: "late detection".into(),
+        now: "2026-12-05T15:35:31.000Z".into(),
+    })
+    .await
+    .unwrap();
+    db.apply_stage(StageUpdate {
+        run_id: id.clone(),
+        stage: StageName::Camera,
+        status: StageStatus::Running,
+        progress: 10,
+        message: "late camera".into(),
+        now: "2026-12-05T15:35:31.100Z".into(),
+    })
+    .await
+    .unwrap();
+    db.apply_stage(StageUpdate {
+        run_id: id.clone(),
+        stage: StageName::Generation,
+        status: StageStatus::Running,
+        progress: 10,
+        message: "stale generation".into(),
+        now: "2026-12-05T15:35:31.200Z".into(),
+    })
+    .await
+    .unwrap();
+
+    let detail = db.get_run_detail(&id).await.unwrap().unwrap();
+    assert_eq!(detail.summary.stage, Some(StageName::Generation));
+    assert_eq!(detail.summary.progress, 50);
+    assert_eq!(detail.stages[0].status, StageStatus::Completed);
+    assert_eq!(detail.stages[0].progress, 100);
+    assert_eq!(detail.stages[0].message, "late detection");
+    assert_eq!(detail.stages[1].status, StageStatus::Completed);
+    assert_eq!(detail.stages[1].progress, 100);
+    assert_eq!(detail.stages[1].message, "late camera");
+    assert_eq!(detail.stages[3].status, StageStatus::Running);
+    assert_eq!(detail.stages[3].progress, 50);
+    assert_eq!(detail.stages[3].message, "stale generation");
+
+    db.apply_stage(StageUpdate {
+        run_id: id.clone(),
+        stage: StageName::Generation,
+        status: StageStatus::Completed,
+        progress: 100,
+        message: "Generation complete".into(),
+        now: "2026-12-05T15:35:40.000Z".into(),
+    })
+    .await
+    .unwrap();
+    let detail = db.get_run_detail(&id).await.unwrap().unwrap();
+    assert_eq!(detail.summary.stage, Some(StageName::Generation));
+    assert_eq!(detail.stages[3].status, StageStatus::Completed);
+    assert_eq!(detail.stages[3].progress, 100);
+    assert_eq!(detail.stages[3].message, "Generation complete");
+}
+
+#[tokio::test]
+async fn finalize_failed_marks_contract_failure_stage_in_all_cases() {
+    let dir = tempdir().unwrap();
+    let db = Db::connect_and_migrate(&dir.path().join("mocap.db"))
+        .await
+        .unwrap();
+
+    let before_any_stage = uuid4(1);
+    db.insert_run(&new_run(
+        &before_any_stage,
+        "2026-12-05T15:35:10.000Z",
+        "before.mp4",
+        "before",
+        "mp4",
+    ))
+    .await
+    .unwrap();
+    assert!(db
+        .mark_running(
+            &before_any_stage,
+            "2026-12-05T15:35:11.000Z",
+            Some("static"),
+            Some("0.1.0")
+        )
+        .await
+        .unwrap());
+    db.finalize_failed(FailureFinish {
+        run_id: before_any_stage.clone(),
+        finished_at: "2026-12-05T15:35:20.000Z".into(),
+        error_code: "worker_crashed".into(),
+        error_message: "Worker process exited unexpectedly".into(),
+        duration_ms: Some(9000),
+        num_frames: None,
+    })
+    .await
+    .unwrap()
+    .unwrap();
+    let before = db.get_run_detail(&before_any_stage).await.unwrap().unwrap();
+    assert_eq!(before.summary.status, RunStatus::Failed);
+    assert_eq!(before.summary.stage, Some(StageName::Detection));
+    assert_eq!(before.summary.progress, 0);
+    assert_eq!(before.stages[0].status, StageStatus::Failed);
+    assert_eq!(before.stages[0].progress, 0);
+    assert_eq!(
+        before.stages[0].started_at.as_deref(),
+        Some("2026-12-05T15:35:20.000Z")
+    );
+    assert_eq!(
+        before.stages[0].finished_at.as_deref(),
+        Some("2026-12-05T15:35:20.000Z")
+    );
+    assert!(before.stages[1..]
+        .iter()
+        .all(|stage| stage.status == StageStatus::Pending));
+
+    let between_stages = uuid4(2);
+    db.insert_run(&new_run(
+        &between_stages,
+        "2026-12-05T15:35:10.000Z",
+        "between.mp4",
+        "between",
+        "mp4",
+    ))
+    .await
+    .unwrap();
+    assert!(db
+        .mark_running(
+            &between_stages,
+            "2026-12-05T15:35:11.000Z",
+            Some("static"),
+            Some("0.1.0")
+        )
+        .await
+        .unwrap());
+    for stage in [StageName::Detection, StageName::Camera] {
+        db.apply_stage(StageUpdate {
+            run_id: between_stages.clone(),
+            stage,
+            status: StageStatus::Completed,
+            progress: 100,
+            message: "done".into(),
+            now: "2026-12-05T15:35:20.000Z".into(),
+        })
+        .await
+        .unwrap();
+    }
+    db.finalize_failed(FailureFinish {
+        run_id: between_stages.clone(),
+        finished_at: "2026-12-05T15:35:30.000Z".into(),
+        error_code: "inference_failed".into(),
+        error_message: "RuntimeError: failed between stages".into(),
+        duration_ms: Some(19000),
+        num_frames: None,
+    })
+    .await
+    .unwrap()
+    .unwrap();
+    let between = db.get_run_detail(&between_stages).await.unwrap().unwrap();
+    assert_eq!(between.summary.status, RunStatus::Failed);
+    assert_eq!(between.summary.stage, Some(StageName::FeatureExtract));
+    assert_eq!(between.summary.progress, 40);
+    assert_eq!(between.stages[0].status, StageStatus::Completed);
+    assert_eq!(between.stages[1].status, StageStatus::Completed);
+    assert_eq!(between.stages[2].status, StageStatus::Failed);
+    assert_eq!(between.stages[2].progress, 0);
+    assert_eq!(
+        between.stages[2].started_at.as_deref(),
+        Some("2026-12-05T15:35:30.000Z")
+    );
+    assert_eq!(
+        between.stages[2].finished_at.as_deref(),
+        Some("2026-12-05T15:35:30.000Z")
+    );
+    assert!(between.stages[3..]
+        .iter()
+        .all(|stage| stage.status == StageStatus::Pending));
+
+    let all_completed = uuid4(3);
+    db.insert_run(&new_run(
+        &all_completed,
+        "2026-12-05T15:35:10.000Z",
+        "all.mp4",
+        "all",
+        "mp4",
+    ))
+    .await
+    .unwrap();
+    assert!(db
+        .mark_running(
+            &all_completed,
+            "2026-12-05T15:35:11.000Z",
+            Some("static"),
+            Some("0.1.0")
+        )
+        .await
+        .unwrap());
+    for stage in StageName::ALL {
+        db.apply_stage(StageUpdate {
+            run_id: all_completed.clone(),
+            stage,
+            status: StageStatus::Completed,
+            progress: 100,
+            message: "done".into(),
+            now: "2026-12-05T15:36:00.000Z".into(),
+        })
+        .await
+        .unwrap();
+    }
+    db.finalize_failed(FailureFinish {
+        run_id: all_completed.clone(),
+        finished_at: "2026-12-05T15:37:00.000Z".into(),
+        error_code: "artifact_missing".into(),
+        error_message: "motion.glb: file is missing".into(),
+        duration_ms: Some(109000),
+        num_frames: Some(151),
+    })
+    .await
+    .unwrap()
+    .unwrap();
+    let all = db.get_run_detail(&all_completed).await.unwrap().unwrap();
+    assert_eq!(all.summary.status, RunStatus::Failed);
+    assert_eq!(all.summary.stage, Some(StageName::GlbExport));
+    assert_eq!(all.summary.progress, 100);
+    assert!(all.stages[..4]
+        .iter()
+        .all(|stage| stage.status == StageStatus::Completed));
+    assert_eq!(all.stages[4].status, StageStatus::Failed);
+    assert_eq!(all.stages[4].progress, 100);
+    assert_eq!(
+        all.stages[4].finished_at.as_deref(),
+        Some("2026-12-05T15:37:00.000Z")
+    );
+}
+
+#[tokio::test]
 async fn finalize_success_failed_cancel_and_cascade_delete() {
     let dir = tempdir().unwrap();
     let db = Db::connect_and_migrate(&dir.path().join("mocap.db"))

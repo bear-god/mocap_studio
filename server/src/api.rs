@@ -233,12 +233,16 @@ async fn cleanup_dir(dir: Option<PathBuf>) {
     }
 }
 
-fn map_multipart_error(err: MultipartError) -> ApiError {
-    if err.status() == StatusCode::PAYLOAD_TOO_LARGE {
+fn map_multipart_status(status: StatusCode) -> ApiError {
+    if status == StatusCode::PAYLOAD_TOO_LARGE {
         ApiError::payload_too_large("Request exceeds the 501 MiB limit")
     } else {
         ApiError::invalid_request("Malformed multipart request")
     }
+}
+
+fn map_multipart_error(err: MultipartError) -> ApiError {
+    map_multipart_status(err.status())
 }
 
 async fn create_run(
@@ -251,13 +255,7 @@ async fn create_run(
     }
     let multipart = Multipart::from_request(request, &())
         .await
-        .map_err(|rejection| {
-            if rejection.status() == StatusCode::PAYLOAD_TOO_LARGE {
-                ApiError::payload_too_large("Request exceeds the 501 MiB limit")
-            } else {
-                ApiError::invalid_request("Malformed multipart request")
-            }
-        })?;
+        .map_err(|rejection| map_multipart_status(rejection.status()))?;
     match create_run_inner(state.clone(), multipart).await {
         Ok((detail, id)) => {
             if let Err(err) = state.runtime.tx.send(ControlMsg::RunQueued) {

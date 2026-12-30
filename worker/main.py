@@ -23,7 +23,7 @@ from .protocol import (
     RunParams,
     ShutdownCommand,
 )
-from .runner import RunCancelled, RunOutcome
+from .runner import RunCancelled, RunOutcome, elapsed_ms
 from .runner import run as run_inference
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -93,10 +93,6 @@ class _ActiveRun:
     def raise_if_cancelled(self) -> None:
         if self.cancel_event.is_set():
             raise RunCancelled("run cancelled by protocol request")
-
-
-def _elapsed_ms(started_monotonic: float) -> int:
-    return max(0, int((time.monotonic() - started_monotonic) * 1000))
 
 
 def _format_engine_load_error(exc: BaseException) -> str:
@@ -348,7 +344,7 @@ class Worker:
                     },
                     num_frames=None,
                     fps=None,
-                    duration_ms=_elapsed_ms(run.started_monotonic),
+                    duration_ms=elapsed_ms(run.started_monotonic),
                     artifacts=None,
                 )
             if outcome is None:
@@ -378,7 +374,7 @@ class Worker:
                         },
                         num_frames=None,
                         fps=None,
-                        duration_ms=_elapsed_ms(run.started_monotonic),
+                        duration_ms=elapsed_ms(run.started_monotonic),
                         artifacts=None,
                     )
                 print(
@@ -418,7 +414,7 @@ class Worker:
                     self.logs.leave_run()
             except Exception:
                 pass
-            duration_ms = _elapsed_ms(run.started_monotonic)
+            duration_ms = elapsed_ms(run.started_monotonic)
             fallback = protocol.done_message(
                 run.cmd_id, run.run_id, "failed",
                 error={"code": "internal_error", "message": "Run worker crashed"},

@@ -17,6 +17,7 @@ from typing import Any, Callable
 
 import numpy as np
 
+from .engine import BODY_MODEL_REL
 from .glb import GlbExportError, export_npz_to_glb
 from .protocol import (
     RunParams,
@@ -49,7 +50,7 @@ class RunOutcome:
     artifacts: dict[str, dict[str, Any]] | None
 
 
-def _elapsed_ms(started_monotonic: float) -> int:
+def elapsed_ms(started_monotonic: float) -> int:
     return max(0, int((time.monotonic() - started_monotonic) * 1000))
 
 
@@ -174,9 +175,7 @@ def run(engine: Any, *, run_id: str, video_path: str, output_dir: str,
         body_model_path = getattr(engine, "body_model_path", None)
         if not body_model_path:
             root = os.environ.get("MOCAP_ENGINE_ROOT")
-            body_model_path = (
-                os.path.join(root, "assets/body_models/smplh/neutral/model.npz") if root else ""
-            )
+            body_model_path = os.path.join(root, BODY_MODEL_REL) if root else ""
         try:
             export_npz_to_glb(motion_npz, body_model_path, motion_glb)
         except GlbExportError as exc:
@@ -205,7 +204,7 @@ def run(engine: Any, *, run_id: str, video_path: str, output_dir: str,
             error=None,
             num_frames=num_frames,
             fps=30,
-            duration_ms=_elapsed_ms(started_monotonic),
+            duration_ms=elapsed_ms(started_monotonic),
             artifacts=artifacts,
         )
     except RunCancelled:
@@ -214,7 +213,7 @@ def run(engine: Any, *, run_id: str, video_path: str, output_dir: str,
             error=None,
             num_frames=None,
             fps=None,
-            duration_ms=_elapsed_ms(started_monotonic),
+            duration_ms=elapsed_ms(started_monotonic),
             artifacts=None,
         )
     except RunFailure as exc:
@@ -236,6 +235,6 @@ def run(engine: Any, *, run_id: str, video_path: str, output_dir: str,
         error=outcome_error,
         num_frames=None,
         fps=None,
-        duration_ms=_elapsed_ms(started_monotonic),
+        duration_ms=elapsed_ms(started_monotonic),
         artifacts=None,
     )
