@@ -80,7 +80,7 @@ export function RunList({
       <div className="min-h-0 flex-1 overflow-y-auto p-3">
         {isLoading ? (
           <div role="status" className="space-y-3">
-            <p className="text-sm text-slate-400">正在加载任务列表…</p>
+            <p className="text-sm text-slate-400">正在加载 Run 列表…</p>
             {[0, 1, 2].map((item) => (
               <div key={item} className="animate-pulse rounded-lg border border-slate-800/70 p-3">
                 <div className="h-4 w-2/3 rounded bg-slate-800" />
@@ -105,7 +105,7 @@ export function RunList({
           </div>
         ) : !runs || runs.runs.length === 0 ? (
           <div className="flex h-full min-h-40 flex-col items-center justify-center px-4 text-center text-sm text-slate-400">
-            <p>还没有任务，上传一段视频开始转换。</p>
+            <p>还没有 Run，上传一段视频开始转换。</p>
           </div>
         ) : (
           <ul className="space-y-2.5">
@@ -174,7 +174,7 @@ export function RunList({
                         type="button"
                         disabled={cancelling}
                         onClick={() => onCancel(run.id)}
-                        aria-label={`取消任务 ${run.filename}`}
+                        aria-label={`取消 Run ${run.filename}`}
                         className="rounded-md border border-amber-400/40 bg-amber-400/10 px-2.5 py-1 text-xs font-medium text-amber-100 transition hover:bg-amber-400/20 disabled:cursor-not-allowed disabled:border-slate-700 disabled:bg-slate-800 disabled:text-slate-400"
                       >
                         {cancelling ? '取消中…' : '取消'}
@@ -197,7 +197,7 @@ export function RunList({
                         type="button"
                         disabled={deleting}
                         onClick={() => setPendingDelete(run)}
-                        aria-label={`删除任务 ${run.filename}`}
+                        aria-label={`删除 Run ${run.filename}`}
                         className="rounded-md border border-slate-700 px-2.5 py-1 text-xs font-medium text-slate-300 transition hover:border-rose-400/50 hover:bg-rose-500/10 hover:text-rose-200 disabled:cursor-not-allowed disabled:opacity-60"
                       >
                         {deleting ? '删除中…' : '删除'}
@@ -220,7 +220,7 @@ export function RunList({
         <form method="dialog" className="space-y-4">
           <div>
             <h3 id="delete-dialog-title" className="text-base font-semibold text-slate-50">
-              确认删除任务？
+              确认删除 Run？
             </h3>
             <p className="mt-2 break-words text-sm text-slate-300">
               将删除“{pendingDelete?.filename}”的输入视频与全部产物，此操作无法恢复。

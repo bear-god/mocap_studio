@@ -52,7 +52,7 @@ export function StageProgress({ run }: StageProgressProps) {
         max={100}
         value={run.progress}
         data-tone={overallTone}
-        aria-label="任务总进度"
+        aria-label="Run 总进度"
       />
 
       <ol className="space-y-2">

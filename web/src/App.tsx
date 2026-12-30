@@ -171,18 +171,18 @@ export default function App() {
   const disabledReason = healthLoading
     ? '正在检查服务状态…'
     : healthUnreachable
-      ? '后端不可达，暂时无法上传'
+      ? 'Shell 不可达，暂时无法上传'
       : !healthReady
-        ? '推理服务尚未就绪，暂时无法上传'
+        ? 'Worker 尚未就绪，暂时无法上传'
         : null;
 
   const healthStatus = healthLoading
     ? { label: '检查服务状态…', dot: 'animate-pulse bg-slate-400', text: 'text-slate-300' }
     : healthUnreachable
-      ? { label: '后端不可达', dot: 'bg-rose-400', text: 'text-rose-200' }
+      ? { label: 'Shell 不可达', dot: 'bg-rose-400', text: 'text-rose-200' }
       : healthReady
         ? { label: '服务正常', dot: 'bg-emerald-400', text: 'text-emerald-200' }
-        : { label: '推理服务未就绪', dot: 'bg-amber-400', text: 'text-amber-200' };
+        : { label: 'Worker 未就绪', dot: 'bg-amber-400', text: 'text-amber-200' };
 
   return (
     <div className="flex min-h-screen flex-col bg-slate-950 text-slate-100 lg:h-screen">

@@ -15,9 +15,9 @@ export function HealthBanner({ health, isError }: HealthBannerProps) {
         <div className="mx-auto flex max-w-[1600px] items-start gap-2.5">
           <span aria-hidden="true" className="mt-1 h-2 w-2 shrink-0 rounded-full bg-rose-400" />
           <div>
-            <p className="font-semibold">后端不可达</p>
+            <p className="font-semibold">Shell 不可达</p>
             <p className="mt-0.5 text-rose-200/80">
-              无法获取服务健康状态，请确认 Shell 服务已启动。上传功能已暂时禁用。
+              无法获取服务健康状态，请确认 Shell 已启动。上传功能已暂时禁用。
             </p>
           </div>
         </div>
@@ -31,8 +31,8 @@ export function HealthBanner({ health, isError }: HealthBannerProps) {
 
   const stateText =
     health.worker.state === 'starting'
-      ? '推理服务正在启动并加载模型（约 1–3 分钟），期间无法上传视频。'
-      : '推理服务当前不可用，期间无法上传视频。';
+      ? 'Worker 正在启动并加载模型（约 1–3 分钟），期间无法上传视频。'
+      : 'Worker 当前不可用，期间无法上传视频。';
 
   return (
     <div
