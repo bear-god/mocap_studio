@@ -871,6 +871,9 @@ impl Orchestrator {
             let active = self.active.as_ref().unwrap();
             (active.last_stage_idx, active.completed_upto)
         };
+        let late_event = last_idx.is_some_and(|last| idx < last);
+        let duplicate_completed =
+            last_idx.is_some_and(|last| idx == last && last < completed_upto);
         match last_idx {
             None => {
                 if idx != 0 {
@@ -888,23 +891,7 @@ impl Orchestrator {
                 }
             }
             Some(last) => {
-                if idx < last {
-                    self.protocol_violation("Stage events arrived out of order", worker_rx)
-                        .await;
-                    return;
-                }
-                if idx == last {
-                    if last < completed_upto
-                        && !(status == StageEventStatus::Completed && progress == 100)
-                    {
-                        self.protocol_violation(
-                            "Stage event arrived after stage completed",
-                            worker_rx,
-                        )
-                        .await;
-                        return;
-                    }
-                } else if idx == last + 1 {
+                if idx == last + 1 {
                     if completed_upto < idx {
                         self.protocol_violation(
                             "Stage events skipped a stage or arrived before the previous stage completed",
@@ -921,12 +908,21 @@ impl Orchestrator {
                         .await;
                         return;
                     }
-                } else {
+                } else if idx > last + 1 {
                     self.protocol_violation("Stage events skipped a stage", worker_rx)
                         .await;
                     return;
                 }
             }
+        }
+        if late_event || duplicate_completed {
+            tracing::warn!(
+                run_id = %run_id,
+                stage = stage.as_str(),
+                status = ?status,
+                progress,
+                "merging duplicate or late stage event"
+            );
         }
         let now = now_timestamp();
         let db_status = match status {
@@ -959,9 +955,11 @@ impl Orchestrator {
         }
         if let Some(active) = self.active.as_mut() {
             active.first_stage_seen = true;
-            active.last_stage_idx = Some(idx);
-            if status == StageEventStatus::Completed {
-                active.completed_upto = active.completed_upto.max(idx + 1);
+            if !late_event {
+                active.last_stage_idx = Some(idx);
+                if status == StageEventStatus::Completed {
+                    active.completed_upto = active.completed_upto.max(idx + 1);
+                }
             }
         }
     }
