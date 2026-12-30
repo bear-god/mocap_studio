@@ -635,7 +635,8 @@ impl Db {
             }
             TerminalFinish::Failed(finish) => {
                 let stages = fetch_stages(&mut tx, &finish.run_id).await?;
-                if let Some(stage) = failure_stage(&stages) {
+                let failed_stage = failure_stage(&stages);
+                if let Some(stage) = failed_stage {
                     sqlx::query(
                         "UPDATE run_stages SET status = 'failed', \
                          started_at = COALESCE(started_at, ?), finished_at = ? \
@@ -650,11 +651,13 @@ impl Db {
                 }
                 let message = sanitize_message(&finish.error_message);
                 let result = sqlx::query(
-                    "UPDATE runs SET status = 'failed', error_code = ?, error_message = ?, \
+                    "UPDATE runs SET status = 'failed', stage = COALESCE(?, stage), \
+                     error_code = ?, error_message = ?, \
                      finished_at = ?, duration_ms = COALESCE(?, duration_ms), \
                      num_frames = COALESCE(?, num_frames), cancel_requested = 0 \
                      WHERE id = ? AND status NOT IN ('succeeded','failed','cancelled')",
                 )
+                .bind(failed_stage.map(StageName::as_str))
                 .bind(&finish.error_code)
                 .bind(&message)
                 .bind(&finish.finished_at)
