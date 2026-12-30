@@ -32,6 +32,13 @@ export const RUN_STATUS_LABELS: Record<RunStatus, string> = {
   cancelled: '已取消',
 };
 
+export function progressTone(status: RunStatus | StageStatus): string | undefined {
+  if (status === 'succeeded' || status === 'completed') return 'success';
+  if (status === 'failed') return 'danger';
+  if (status === 'cancelled') return 'warning';
+  return undefined;
+}
+
 export function runStatusLabel(status: RunStatus, cancelRequested: boolean): string {
   if (status === 'running' && cancelRequested) return '取消中…';
   return RUN_STATUS_LABELS[status];

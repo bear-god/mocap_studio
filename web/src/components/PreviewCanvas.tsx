@@ -3,7 +3,8 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { previewUrl } from '../api/client';
-import { NETWORK_ERROR_MESSAGE, httpErrorMessage } from '../lib/errorMessages';
+import { ApiError, describeActionError, parseErrorResponse } from '../api/errors';
+import { NETWORK_ERROR_MESSAGE } from '../lib/errorMessages';
 
 type PreviewStatus = 'loading' | 'playing' | 'error';
 
@@ -33,16 +34,20 @@ function disposeObject(root: THREE.Object3D) {
   });
 }
 
-function describePreviewError(error: unknown): string {
-  const candidate = error as { response?: { status?: unknown } } | null | undefined;
-  const status = candidate?.response?.status;
-  if (typeof status === 'number') {
-    if (status === 404) return httpErrorMessage('not_found');
-    if (status === 409) return httpErrorMessage('artifact_not_ready');
-    if (status === 500) return httpErrorMessage('artifact_missing');
-    return httpErrorMessage('internal_error');
-  }
+async function describePreviewError(error: unknown): Promise<string> {
+  if (error instanceof ApiError) return describeActionError(error);
   if (error instanceof TypeError) return NETWORK_ERROR_MESSAGE;
+  const response = (error as { response?: Response } | null | undefined)?.response;
+  if (response && typeof response.status === 'number') {
+    let bodyText = '';
+    try {
+      const copy = typeof response.clone === 'function' ? response.clone() : response;
+      bodyText = await copy.text();
+    } catch {
+      bodyText = '';
+    }
+    return describeActionError(parseErrorResponse(response.status, bodyText));
+  }
   return '预览加载失败，请稍后重试';
 }
 
@@ -145,8 +150,11 @@ export function PreviewCanvas({ runId }: PreviewCanvasProps) {
       undefined,
       (error) => {
         if (disposed) return;
-        setStatus('error');
-        setStatusMessage(describePreviewError(error));
+        void describePreviewError(error).then((message) => {
+          if (disposed) return;
+          setStatus('error');
+          setStatusMessage(message);
+        });
       },
     );
 

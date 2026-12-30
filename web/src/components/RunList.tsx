@@ -8,6 +8,7 @@ import {
   hasActiveRun,
   isActiveRun,
   isTerminalRun,
+  progressTone,
 } from '../lib/stages';
 import { StatusBadge } from './StatusBadge';
 
@@ -23,13 +24,6 @@ interface RunListProps {
   deletingId: string | null;
   onCancel: (id: string) => void;
   onDelete: (id: string) => void;
-}
-
-function progressTone(status: RunSummary['status']): string | undefined {
-  if (status === 'succeeded') return 'success';
-  if (status === 'failed') return 'danger';
-  if (status === 'cancelled') return 'warning';
-  return undefined;
 }
 
 export function RunList({
