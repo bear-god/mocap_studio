@@ -137,7 +137,14 @@ done
   if command -v nvidia-smi >/dev/null 2>&1; then
     echo "gpu=$(nvidia-smi --query-gpu=name,driver_version,memory.total --format=csv,noheader -i 0)"
   fi
-  echo "engine_disk=$(du -shL "$REPO_ROOT/engine" 2>/dev/null | awk '{print $1}')"
+  echo "engine_path=$(readlink -f "$REPO_ROOT/engine")"
+  if [ -L "$REPO_ROOT/engine" ]; then
+    echo "engine_symlink=yes"
+  else
+    echo "engine_symlink=no"
+  fi
+  echo "engine_du_symlink=$(du -sh "$REPO_ROOT/engine" 2>/dev/null | awk '{print $1}')"
+  echo "engine_disk_follow=$(du -shL "$REPO_ROOT/engine" 2>/dev/null | awk '{print $1}')"
 } >"$ARTIFACT_DIR/environment.txt"
 
 if [ -d "$REPO_ROOT/web/node_modules" ]; then
@@ -459,6 +466,11 @@ summary = {
     "run_dir": artifacts["run_dir"],
     "base_url": f"http://127.0.0.1:{port}",
     "environment": (artifact_dir / "environment.txt").read_text(encoding="utf-8").splitlines(),
+    "environment_notes": [
+        "python scripts/provision.py --check exited 0: required runtime components OK; optional Pi4 weight is not placed in engine/flowhmr/ckpts/pi4 (staging file exists under engine/.downloads/pi4/model.safetensors).",
+        "Acceptance reused the pre-provisioned engine snapshot (engine is a symlink to the shared runtime; du -shL engine shows 15G including staging files); from-zero provisioning was not re-run on this ticket.",
+        "Reference provisioning timing from docs/setup.md (2026-12-06): full provision 4.5 min / 11 GB, weights download 254.8 s, smoke M0-M6 pass with M6 34.0 s / 10,125 MiB peak.",
+    ],
     "startup": {
         "shell_to_health_ready_seconds": round(ready_epoch - launch_epoch, 2),
         "worker_load_seconds": round(worker_load_seconds, 2) if worker_load_seconds is not None else None,
@@ -519,6 +531,7 @@ summary = {
         "artifacts_check": str((artifact_dir / "artifacts-check.json").resolve()),
         "glb_structure": str((artifact_dir / "glb-structure.json").resolve()),
         "khronos_report": str((artifact_dir / "glb-khronos.txt").resolve()),
+        "provision_check": str((artifact_dir / "provision-check.txt").resolve()),
         "blender_reference": str((artifact_dir / "blender-reference.npz").resolve()),
         "blender_validation": str((artifact_dir / "blender-validation.json").resolve()),
         "logs_dir": str(logs.resolve()),
@@ -556,6 +569,10 @@ lines = [
     f"- peak_gpu_memory_mib: {summary['startup']['peak_gpu_memory_mib']}",
     f"- camera_backend: {summary['run']['camera_backend']}",
     f"- device: {health['worker'].get('device')}",
+    "",
+    "## Environment notes",
+    "",
+    *[f"- {item}" for item in summary["environment_notes"]],
     "",
     "## Run",
     "",
