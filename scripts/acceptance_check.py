@@ -25,7 +25,7 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from tests import glb_reader, lbs_reference  # noqa: E402
-from worker.protocol import FIXED_PARAMS, STAGE_NAMES
+from worker.protocol import CAMERA_BACKENDS, FIXED_PARAMS, STAGE_NAMES
 
 STAGES = STAGE_NAMES
 MAX_INFLUENCES = 4
@@ -224,6 +224,7 @@ def check_artifacts(
     source_video: Path,
     downloaded_glb: Path,
     api_json: Path | None,
+    health_json: Path | None = None,
 ) -> dict:
     run_dir = output_dir / "runs" / run_id
     ext = source_video.suffix.lower()
@@ -251,7 +252,11 @@ def check_artifacts(
     _require(meta["progress"] == 100, "meta.progress must be 100")
     _require(meta["error"] is None, "meta.error must be null")
     _require(meta["params"] == FIXED_PARAMS, "meta.params mismatch")
-    _require(meta["engine"]["camera_backend"] == "static", "meta camera_backend must be static")
+    meta_backend = meta["engine"]["camera_backend"]
+    _require(
+        meta_backend in CAMERA_BACKENDS,
+        f"meta camera_backend {meta_backend!r} is not in the contract backend enum",
+    )
     _require(meta["engine"]["detector"] == "yolo26m", "meta detector must be yolo26m")
     _require(meta["input"]["file"] == "input" + ext, "meta.input.file mismatch")
     _require(meta["input"]["size_bytes"] == len(source_bytes), "meta.input.size_bytes mismatch")
@@ -301,7 +306,10 @@ def check_artifacts(
     )
 
     shell_log = (output_dir / "shell.log").read_text(encoding="utf-8")
-    _require("worker ready" in shell_log and "camera_backend=static" in shell_log, "shell.log not ready")
+    _require(
+        "worker ready" in shell_log and f"camera_backend={meta_backend}" in shell_log,
+        "shell.log not ready for meta camera_backend",
+    )
     _require(f"run succeeded run_id={run_id}" in shell_log, "shell.log missing run succeeded")
     _require((output_dir / "worker.log").is_file(), "worker.log missing")
     _require((output_dir / "mocap.db").is_file(), "mocap.db missing")
@@ -312,7 +320,10 @@ def check_artifacts(
         _require(api["id"] == run_id, "API run id mismatch")
         _require(api["status"] == "succeeded", "API status must be succeeded")
         _require(api["error"] is None, "API error must be null")
-        _require(api["camera_backend"] == "static", "API camera_backend must be static")
+        _require(
+            api["camera_backend"] == meta_backend,
+            "API camera_backend must match meta camera_backend",
+        )
         _require(api["num_frames"] == 151, "API num_frames must be 151")
         _require(api["fps"] == 30, "API fps must be 30")
         _require(api["duration_ms"] == result["duration_ms"], "API duration_ms mismatch")
@@ -338,6 +349,17 @@ def check_artifacts(
                 for s in api["stages"]
             ],
         }
+
+    if health_json is not None:
+        health = json.loads(health_json.read_text(encoding="utf-8"))
+        _require(
+            health["status"] == "ok" and health["worker"]["state"] == "ready",
+            "health.json must report ready",
+        )
+        _require(
+            health["worker"]["camera_backend"] == meta_backend,
+            "health camera_backend must match meta camera_backend",
+        )
 
     return {
         "run_id": run_id,
@@ -383,6 +405,7 @@ def main(argv: list[str] | None = None) -> int:
     artifacts.add_argument("source_video")
     artifacts.add_argument("downloaded_glb")
     artifacts.add_argument("--api-json")
+    artifacts.add_argument("--health-json")
     artifacts.add_argument("--json-out")
 
     args = parser.parse_args(argv)
@@ -405,6 +428,7 @@ def main(argv: list[str] | None = None) -> int:
                 Path(args.source_video),
                 Path(args.downloaded_glb),
                 Path(args.api_json) if args.api_json else None,
+                Path(args.health_json) if args.health_json else None,
             )
             json_out = args.json_out
     except (AcceptanceFailure, KeyError, ValueError, OSError) as exc:
