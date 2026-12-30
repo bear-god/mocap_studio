@@ -134,12 +134,6 @@ impl Config {
 }
 
 pub fn resolve_repo_root() -> Result<PathBuf, ConfigError> {
-    if let Some(value) = non_empty_env("MOCAP_REPO_ROOT") {
-        return Ok(absolutize(
-            Path::new(&value),
-            &env::current_dir().map_err(env_err)?,
-        ));
-    }
     if let Ok(exe) = env::current_exe() {
         for ancestor in exe.ancestors() {
             if ancestor.join("server").join("Cargo.toml").is_file()
@@ -168,10 +162,6 @@ pub fn resolve_repo_root() -> Result<PathBuf, ConfigError> {
     }
     let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     Ok(manifest.parent().map(Path::to_path_buf).unwrap_or(manifest))
-}
-
-fn env_err(err: std::io::Error) -> ConfigError {
-    ConfigError::Env(format!("cannot resolve current directory: {err}"))
 }
 
 fn non_empty_env(key: &str) -> Option<String> {
