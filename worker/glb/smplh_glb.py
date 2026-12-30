@@ -4,8 +4,7 @@ Pure numpy + standard library: this module is imported by the Python worker whil
 it still owns the FlowHMR output arrays, so it must not import torch, Blender,
 Node or any glTF library.
 
-Contract (research note ``.scratch/video-to-glb-v1/research/glb-export.md`` §1.3,
-§3, §5): one GLB with
+Contract: one GLB with
 
 - one skinned mesh: 6890 rest vertices, 13776 triangles, smooth normals;
 - one skin with 52 joints named ``Pelvis`` … ``R_Thumb3`` (SMPL-H semantic names);

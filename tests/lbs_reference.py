@@ -3,9 +3,8 @@
 This module deliberately does **not** import :mod:`worker.glb`: if the test ran
 the exporter's own math, it would only prove self-consistency.  Here every step
 (shape blend, rest joints, Rodrigues, FK, inverse-bind, weight sum) is written
-from the glTF/SMPL definitions in
-``.scratch/video-to-glb-v1/research/glb-export.md`` §3 and compared against the
-vertices decoded back out of an exported ``.glb``.
+from the glTF/SMPL definitions and compared against the vertices decoded back
+out of an exported ``.glb``.
 
 The output is float64 in glTF space (metres, Y-up); the GLB is float32, so the
 comparison tolerance is ~1e-6 m.

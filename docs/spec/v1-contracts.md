@@ -1229,7 +1229,7 @@ python3 docs/spec/fixtures/validate.py
 
 ## 12. 范围外能力（v1 不实现）
 
-以下能力不得出现在本契约的端点、字段或 Stage 中（与 `map.md` 的 Out of scope 一致）：
+以下能力不得出现在本契约的端点、字段或 Stage 中：
 
 - 参数面板：seed / steps / cfg / 相机 / 检测器 / 最大帧数一律固定（§1.2）。
 - 手动选人、候选人 UI、`person_selector` 交互。

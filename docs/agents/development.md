@@ -30,6 +30,14 @@ uv pip install --python .venv/bin/python "numpy<2" pytest
 
 ## 测试命令
 
+一条命令完成环境检查、构建、单元测试、真实 Shell 与 Worker 端到端闭环、GLB/Blender 验收与清理：
+
+```bash
+./scripts/acceptance.sh
+```
+
+产物（`summary.md`、`summary.json`、截图、GLB、参考 npz 与日志）写入 `output/acceptance/`。
+
 GLB 导出器单测使用合成 body model 与合成动作，无需 GPU 或权重：
 
 ```bash
@@ -51,6 +59,8 @@ blender -b --factory-startup --python-exit-code 1 \
     -P worker/glb/validate_glb_blender.py -- \
     output/glb_check/synthetic.glb --reference output/glb_check/reference.npz
 ```
+
+真实 Shell 与 Worker Playwright 用例（需先启动 Shell）：`cd web && MOCAP_E2E_BASE_URL=http://127.0.0.1:8787 pnpm test:e2e:real`。
 
 契约 fixtures 校验：
 

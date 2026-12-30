@@ -3,7 +3,6 @@
 #
 # 为什么需要它：本机国际线路单连接只有 6–10 KB/s，而系统代理对并行连接近乎线性叠加，
 # 所以慢速境外资产（Pi4 / SMPL-H）必须分块并行才能在一个小时内拿完。
-# 出处与实测记录：.scratch/video-to-glb-v1/research/resource-channels.md §6
 #
 # 用法：
 #   URL=https://... SIZE=1995767812 OUT=/path/file.safetensors \

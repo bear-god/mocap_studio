@@ -2,8 +2,7 @@
 """Smoke-test the provisioned runtime, one milestone at a time.
 
 Each milestone runs in its own subprocess (so a failing model load cannot leave
-state behind) while GPU memory is sampled in the background. Mirrors the M0–M6
-table in .scratch/video-to-glb-v1/issues/05-runtime-provisioning.md.
+state behind) while GPU memory is sampled in the background.
 
     python scripts/smoke.py                # all milestones
     python scripts/smoke.py --only M4,M6   # a subset
