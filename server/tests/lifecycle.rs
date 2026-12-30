@@ -313,14 +313,14 @@ async fn dispatch_timeout_fails_run_and_restarts_worker() {
         .as_str()
         .unwrap()
         .contains("first stage"));
-    assert_eq!(failed["stage"], serde_json::Value::Null);
+    assert_eq!(failed["stage"], "detection");
     assert_eq!(failed["progress"], 0);
     assert_eq!(failed["cancel_requested"], false);
-    assert!(failed["stages"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .all(|s| s["status"] == "pending"));
+    let stages = failed["stages"].as_array().unwrap();
+    assert_eq!(stages[0]["status"], "failed");
+    assert!(stages[0]["started_at"].is_string());
+    assert!(stages[0]["finished_at"].is_string());
+    assert!(stages[1..].iter().all(|stage| stage["status"] == "pending"));
 
     server
         .wait_health(|h| {
@@ -438,6 +438,32 @@ async fn bad_stdout_lines_are_logged_and_ignored() {
 }
 
 #[tokio::test]
+async fn duplicate_and_late_stage_events_merge_without_failing_run() {
+    let server = TestServer::start_fake(json!({"mode": "duplicate_stages"})).await;
+    server.wait_health_ready().await;
+    let created = upload_ok(&server, "duplicate.mp4", b"video data").await;
+    let id = created["id"].as_str().unwrap().to_string();
+    let succeeded = server.wait_run_status(&id, "succeeded").await;
+    assert_eq!(succeeded["error"], serde_json::Value::Null);
+    assert_eq!(succeeded["stage"], "glb_export");
+    assert_eq!(succeeded["progress"], 100);
+    let stages = succeeded["stages"].as_array().unwrap();
+    assert!(stages.iter().all(|stage| stage["status"] == "completed"));
+    assert!(stages.iter().all(|stage| stage["progress"] == 100));
+    assert_eq!(stages[0]["message"], "Late detection event");
+    assert_eq!(stages[1]["message"], "Duplicate camera replay");
+    let health = server.wait_health_ready().await;
+    assert_eq!(health["worker"]["restarts"], 0);
+    assert_eq!(health["worker"]["last_error"], serde_json::Value::Null);
+    let log = std::fs::read_to_string(server.dir.path().join("output/shell.log")).unwrap();
+    assert!(
+        log.contains("merging duplicate or late stage event"),
+        "{log}"
+    );
+    server.shutdown().await;
+}
+
+#[tokio::test]
 async fn out_of_order_stage_fails_run_with_worker_protocol_error() {
     let server = TestServer::start_fake(json!({"mode": "out_of_order"})).await;
     server.wait_health_ready().await;
@@ -445,12 +471,10 @@ async fn out_of_order_stage_fails_run_with_worker_protocol_error() {
     let id = created["id"].as_str().unwrap().to_string();
     let failed = server.wait_run_status(&id, "failed").await;
     assert_eq!(failed["error"]["code"], "worker_protocol_error");
-    assert_eq!(failed["stage"], serde_json::Value::Null);
-    assert!(failed["stages"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .all(|s| s["status"] == "pending"));
+    assert_eq!(failed["stage"], "detection");
+    let stages = failed["stages"].as_array().unwrap();
+    assert_eq!(stages[0]["status"], "failed");
+    assert!(stages[1..].iter().all(|stage| stage["status"] == "pending"));
     server
         .wait_health(|h| {
             h["worker"]["state"] == "ready" && h["worker"]["restarts"].as_u64().unwrap() >= 1
@@ -554,9 +578,9 @@ async fn delete_keeps_db_row_when_directory_removal_fails() {
 }
 
 #[tokio::test]
-async fn engine_load_failure_sets_health_error_and_retries() {
+async fn non_fatal_engine_load_failure_keeps_worker_and_retries_load() {
     let server = TestServer::start_with(|root| {
-        let behavior = json!({"mode": "engine_load_failed"});
+        let behavior = json!({"mode": "engine_load_failed", "record_load_pid": "load-pids.txt"});
         let mut config = fake_config(root, &behavior);
         config.timeouts.backoff = vec![Duration::from_millis(150)];
         config.timeouts.unavailable_retry = Duration::from_millis(150);
@@ -566,9 +590,20 @@ async fn engine_load_failure_sets_health_error_and_retries() {
     server
         .wait_health(|h| {
             h["worker"]["last_error"]["code"] == "engine_load_failed"
-                && h["worker"]["restarts"].as_u64().unwrap() >= 1
+                && h["worker"]["restarts"] == 0
         })
         .await;
+    let log_path = server.dir.path().join("output/shell.log");
+    let pid_path = server.dir.path().join("load-pids.txt");
+    common::wait_until(Duration::from_secs(2), || {
+        let pid_path = pid_path.clone();
+        async move {
+            std::fs::read_to_string(pid_path)
+                .map(|text| text.lines().filter(|line| !line.trim().is_empty()).count() >= 2)
+                .unwrap_or(false)
+        }
+    })
+    .await;
     let health: serde_json::Value = server
         .client
         .get(server.url("/api/health"))
@@ -584,6 +619,26 @@ async fn engine_load_failure_sets_health_error_and_retries() {
         .as_str()
         .unwrap()
         .contains("missing weights"));
+    assert_eq!(health["worker"]["restarts"], 0);
+    let pids: Vec<String> = std::fs::read_to_string(&pid_path)
+        .unwrap()
+        .lines()
+        .filter(|line| !line.trim().is_empty())
+        .map(str::to_string)
+        .collect();
+    assert!(pids.len() >= 2);
+    assert!(pids.iter().all(|pid| pid == &pids[0]));
+    let log = std::fs::read_to_string(&log_path).unwrap();
+    assert!(log.contains("retrying load on same worker"), "{log}");
+
+    set_behavior(server.dir.path(), &json!({"mode": "success"}));
+    let ready = server.wait_health_ready().await;
+    assert_eq!(ready["worker"]["restarts"], 0);
+    assert_eq!(ready["worker"]["last_error"], serde_json::Value::Null);
+    let created = upload_ok(&server, "after-load-retry.mp4", b"video data").await;
+    server
+        .wait_run_status(created["id"].as_str().unwrap(), "succeeded")
+        .await;
     server.shutdown().await;
 }
 
