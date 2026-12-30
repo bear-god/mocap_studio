@@ -4,6 +4,8 @@
 
 2026-12-06 本机实测：`provision.py` 全流程 4.5 分钟、占盘 11 GB、六个冒烟里程碑全部通过；Python 环境命中 `~/.cache/uv` 用时 2.1 秒，4.83 GB 权重下载用时 254.8 秒。
 
+运行时准备完成后，按[根 README 快速开始](../README.md#快速开始)构建并启动 Rust 外壳与前端；一条命令验收见 [`scripts/acceptance.sh`](../scripts/acceptance.sh)。
+
 ## 准备流程
 
 ```bash
@@ -27,13 +29,29 @@ python scripts/provision.py --check
 python scripts/provision.py --only pi4-weight --download-pi4
 ```
 
-Pi4 未安装时，验收使用 `--static_camera`（固定机位）或后续改用 `--camera vggt`。
+Pi4 权重未落位时，Worker 按[接口契约 §1.3](./spec/v1-contracts.md#13-相机后端解析worker-在-load-时执行一次)解析相机后端：Pi4 权重与代码就绪为 `pi4`，否则 `pycolmap` 可导入为 `simplevo`，否则为 `static`（固定机位）。`vggt` 保留在契约枚举中，不进入 v1 自动解析链，详见 [ADR 0004](./adr/0004-camera-backend-resolution.md)。
 
 ## 运行时副本
 
 - `FlowHMR/` 是上游 `flowhmr/flowhmr` 的 git submodule（固定 `269e76ca`），只读；禁止写入权重或修改子模块。
 - 上游代码按**包根相对路径**解析资源（`ckpts/`、`checkpoints/`、`assets/body_models/`、`third_party/pi4_camera/`，见 `flowhmr/utils/runtime_camera_backends.py:124`、`runtime_sam_features.py:15`），因此运行时必须是**完整副本**，禁止用 symlink 拼接子目录。
-- Worker 通过 `MOCAP_ENGINE_ROOT=engine/flowhmr` 指向它，使用 `engine/.venv/bin/python` 启动。
+- Worker 通过 `MOCAP_ENGINE_ROOT=engine/flowhmr` 指向它；Shell 通过 `MOCAP_WORKER_PYTHON` 使用 `engine/.venv/bin/python` 启动 Worker。
+
+## Shell 与 Worker 环境变量
+
+Shell 与 Worker 的启动契约以[接口契约 §1.4](./spec/v1-contracts.md#14-共享环境变量) 为准；本机常用取值如下：
+
+| 变量 | 本机取值 | 使用方 | 说明 |
+|---|---|---|---|
+| `MOCAP_ENGINE_ROOT` | `$(pwd)/engine/flowhmr` | Worker | 上游包根副本，必须包含权重与 `third_party/` |
+| `MOCAP_WORKER_PYTHON` | `$(pwd)/engine/.venv/bin/python` | Shell | Shell 拉起 Worker 的 Python 解释器 |
+| `MOCAP_OUTPUT_DIR` | `$(pwd)/output` | Shell + Worker | Run 目录、SQLite、日志与验收产物根 |
+| `MOCAP_DB_PATH` | `<MOCAP_OUTPUT_DIR>/mocap.db` | Shell | SQLite 文件 |
+| `MOCAP_BIND` | `127.0.0.1:8787` | Shell | HTTP 监听地址，默认仅监听回环地址 |
+| `MOCAP_WEB_DIST` | `$(pwd)/web/dist` | Shell | 前端构建产物；缺失时 API 仍可用但不提供页面 |
+| `MOCAP_REPO_ROOT` | 自动解析 | Shell | 可选覆盖；测试用临时目录时指定 |
+
+启动命令见[根 README 快速开始](../README.md#快速开始)。`MOCAP_WORKER_PYTHON` 或 `MOCAP_ENGINE_ROOT` 缺失时，Shell 启动成功但 `worker.state = "unavailable"`、`worker.last_error.code = "worker_config_missing"`，上传返回 `503 worker_unavailable`。
 
 ## 目录布局
 
@@ -113,7 +131,7 @@ M6 输出目录中还有 `example_30fps.mp4`、`example_bbox.npz`、`example_sta
 ## 已知问题
 
 1. **国际线路单连接只有 6–10 KB/s**。SMPL-H 与 Pi4 必须走 `scripts/fetch_parallel.sh` 分块并行；SMPL-H 的已校验副本在 `engine/.downloads/smplh/`，重装时直接复用。
-2. **Pi4 权重下载缓慢且没有国内镜像**。实测 64 路并行约 100–180 KB/s（研究阶段 429 KB/s），1.86 GB 需要 2–6 小时。该步骤不在默认冒烟路径上，可选在后台执行。
+2. **Pi4 权重下载缓慢且没有国内镜像**。实测 64 路并行约 100–180 KB/s（研究阶段 429 KB/s），1.86 GB 需要 2–6 小时。该步骤不在默认冒烟路径上，可选在后台执行；本机当前只有 `engine/.downloads/pi4/model.safetensors` 暂存文件，未落位到 `engine/flowhmr/ckpts/pi4/`，Worker 解析为 `static`。
 3. **`torch.hub` 会联网探测 dinov3 分支**。本机 `~/.cache/torch/hub/facebookresearch_dinov3_main` 已存在，M3 直接命中缓存；换机器需要预置该缓存或安装 `sitecustomize.py` 补丁。
 4. **`pytorch-lightning` 会把 torch 换成 CPU 版**。`provision.py` 用 constraints 钉住 `torch==2.5.1+cu118` / `numpy<2`，M0 验证 `cuda True`。
 5. **Pi4 的代码与权重是两条独立通道**：代码走 `api.github.com`（`setup_pi4_camera.py`），权重走 HF。两者都到位后 `--camera pi4` 可用。
@@ -136,5 +154,5 @@ M6 输出目录中还有 `example_30fps.mp4`、`example_bbox.npz`、`example_sta
 
 ## 许可
 
-FlowHMR 权重、SMPL-H、Pi4 均为**非商业**许可，YOLO26 为 **AGPL-3.0**。
-v1 仅本机自用，不对外分发或提供网络服务；商业使用需另行取得授权或替换组件。
+本仓库原创代码按 MIT 许可发布（[LICENSE](../LICENSE)），模型与第三方组件的完整清单见 [NOTICE.md](../NOTICE.md)。
+FlowHMR 权重、SMPL-H、Pi4 均为**非商业**许可，YOLO26 为 **AGPL-3.0**；v1 仅本机自用，不对外分发模型权重、GLB 产物或提供网络服务；商业使用或对外分发前必须取得授权或替换组件。
